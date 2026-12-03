@@ -5,9 +5,9 @@
 | **Design Name** | `sync_fifo` |
 | **Author** | Vũ Minh Quân |
 | **Date Created** | 2026-09-17 |
-| **Last Updated** | 2026-11-25 |
-| **Version** | 1.2 |
-| **Status** | Executed (v1). Open items listed in [Section 9](#9-execution-status-and-results) |
+| **Last Updated** | 2026-12-03 |
+| **Version** | 1.3 |
+| **Status** | Executed; all open items O1–O9 closed or decided (§9.4). Candidate G0 artifact for the FIFO (study protocol `docs/03` §4) |
 | **Tools** | Questa 2021.2, UVM 1.1d |
 | **Methodology** | UVM (Universal Verification Methodology) |
 | **Language** | SystemVerilog (IEEE 1800-2017) |
@@ -20,6 +20,19 @@
 | 1.1 | 2026-11-06 | Plan aligned with implementation; status columns, results and open items added |
 | 1.1.1 | 2026-11-16 | Paths changed to the repository layout (§3.3, §3.4); O7 scoreboard part done; O8, O9 added |
 | 1.2 | 2026-11-25 | Scoreboard replaced by the PR #1 reference model (own occupancy; data, flag and hold checks; reset). Regression and bug injection re-run (§9). O8 closed; O1 flag part closed |
+| 1.3 | 2026-12-03 | **Plan of record for the study** (lab notebook ISSUE-012): §0, §3.6 knob library, §3.7 scoreboard rules and §4.5 rare-bin register merged from the study plan `89ae1f3` and updated to the implementation. Assertions split into BB/GB groups with new BB assertions A11–A14, reported through UVM once per event (O2, O9). New tests T07, T11 (reset during traffic), T12 (rare-bin reachability). Occupancy and transition coverage (O4); `default:` exclusion (O5); DEPTH = 32 fixed by the spec (O6). Regression and bug injection re-run (§9) |
+
+---
+
+## 0. Role of This DUT in the Hardware Trojan Study
+
+> Merged from the study plan (`89ae1f3` §0) on 2026-12-03; this document is now the single FIFO plan of record (lab notebook ISSUE-012).
+
+- **MVP host only.** The FIFO is used to build the UVM + policy pipeline and as a host for generated (Tier-B) Trojans with controlled rarity. It is not standalone evidence; the study uses three DUTs (`docs/01` §3.6, DEC-018).
+- **Coverage closure is not the research target.** Random and RL stimulus both close FIFO coverage quickly (Gadde et al., SMACD 2024). The research target is activation of rare sequential Trojan triggers.
+- **Trojan-agnostic plan.** Everything here (coverage, rare-bins, detectors, knobs, the handwritten tests) is derived from the FIFO specification only and is frozen and hashed at gate G0 **before** any FIFO Trojan is generated. Blue maintains this document; Red never edits it.
+- **Detector admissibility.** Only interface checks (scoreboard; BB assertions, §5) are admissible black-box detectors. Assertions on internal signals (GB) are reported separately (`docs/01` §6, §7).
+- **Handwritten suite = baseline B-H.** The tests of §6 are the reference baseline of the study (`docs/03` §7.1, DEC-015).
 
 ---
 
@@ -109,8 +122,10 @@ The DUT is a **synchronous FIFO** (First-In-First-Out) buffer operating in a sin
 | F11 | Full/empty mutual exclusion | `full` and `empty` are never both 1 simultaneously | A07 | P0 |
 | F12 | Stress robustness | No failures under 1000+ random constrained transactions | T09, coverage | P2 |
 | F13 | Count arithmetic | `count` +1 on write only, −1 on read only, unchanged on simultaneous R/W, never > DEPTH | A06, A08, A09, A10 | P0 |
+| F14 | Reset during traffic | A reset in the middle of traffic empties the FIFO; only data written afterwards is read back | T11, A01, scoreboard | P0 |
+| F15 | Interface-level flag and output behaviour | Flags respond to accepted operations, stay stable on idle cycles; `data_out` holds without an accepted read | A11–A14, scoreboard 1.2/1.4 | P0 |
 
-> F13 was added during implementation, when assertions A08–A10 were written. The final status of each feature is in [Section 9.2](#92-feature-status).
+> F13 was added during implementation, when assertions A08–A10 were written. F14 and F15 were added in v1.3 (O7, O9). The final status of each feature is in [Section 9.2](#92-feature-status).
 
 ---
 
@@ -159,16 +174,17 @@ flowchart TD
 |-----------|------|----------------|----------------|
 | Interface | `fifo_if.sv` | *(not a class)* | Bundles signals, clocking blocks (`drv_cb`, `mon_cb`), modports |
 | Sequence Item | `fifo_seq_item.sv` | `uvm_sequence_item` | One atomic transaction: `rand` fields (`wr_en`, `rd_en`, `data_in`) + DUT outputs (`data_out`, `full`, `empty`) |
-| Sequence | `fifo_sequence.sv` | `uvm_sequence` | Generates N randomized seq_items, sends to sequencer via `start_item()`/`finish_item()` |
+| Sequence | `fifo_sequence.sv` | `uvm_sequence` | Randomized and directed sequences; `fifo_directed_sequence` sets each cycle explicitly (`op`, `writes`, `reads`, `reset_cycles`) |
 | Sequencer | `fifo_sequencer.sv` | `uvm_sequencer` | Arbitrates between sequences, passes items to driver (mostly boilerplate) |
 | Driver | `fifo_driver.sv` | `uvm_driver` | Gets seq_items via `seq_item_port`, drives DUT pins through `drv_cb`, applies the initial reset |
 | Monitor | `fifo_monitor.sv` | `uvm_monitor` | Passively samples all signals via `mon_cb`, broadcasts via `uvm_analysis_port` |
 | Scoreboard | `fifo_scoreboard.sv` | `uvm_scoreboard` | Receives from monitor via `uvm_tlm_analysis_fifo` (`mon_fifo`). Reference queue `[$]` with its own occupancy (never uses the DUT's `full`/`empty`). Checks 1.1 read data (1-cycle latency), 1.2 `full`/`empty` against the model, 1.4 `data_out` holds when there is no read. Clears the model on `rst_n = 0` |
-| Coverage | `fifo_coverage.sv` | `uvm_subscriber` | Receives from monitor, samples covergroup on every transaction |
+| Coverage | `fifo_coverage.sv` | `uvm_subscriber` | Receives from monitor; samples the covergroup on every non-reset item; keeps its own spec occupancy model for `cp_occupancy` and transitions |
 | Agent | `fifo_agent.sv` | `uvm_agent` | Bundles sequencer + driver + monitor, supports `UVM_ACTIVE`/`UVM_PASSIVE` mode |
 | Environment | `fifo_env.sv` | `uvm_env` | Instantiates agent + scoreboard + coverage, connects TLM ports |
-| Test | `fifo_test.sv` | `uvm_test` | Creates environment, selects/starts sequence, configures parameters |
-| Assertions | `fifo_assertions.sv` | *(module, not class)* | SVA concurrent properties, bound to DUT via `bind` |
+| Test | `fifo_test.sv` | `uvm_test` | Base test + 7 tests (§6.1) |
+| Assertions | `fifo_assertions.sv` | *(module, not class)* | SVA bound to the DUT: BB and GB assertion groups, cover properties C01–C05, rare-bin cover properties RB01–RB13; failures reported through `uvm_error` once per event |
+| SVA counters | `fifo_sva_stats.sv` | *(class, static)* | Failure events per group (BB/GB) and rare-bin hits, shared between the assertion module and UVM classes (RL CSV columns `det_sva_bb`, `det_sva_gb`) |
 | Package | `fifo_pkg.sv` | — | Bundles all class `include`s, `import uvm_pkg::*` |
 | Top | `tb_top.sv` | *(module)* | Clock gen, DUT + interface instantiation, `config_db` set of the virtual interface, SVA `bind`, `run_test()` |
 
@@ -180,19 +196,21 @@ Paths are relative to the repository root (`rl-uvm-hw-trojan/`). The testbench w
 rl-uvm-hw-trojan/
 ├── rtl/sync_fifo.sv              DUT with bug-injection switches (all off by default)
 ├── rtl/sync_fifo_clean.sv        same DUT without switches (used by the RL flow)
+├── config/rl.cfg                 single configuration source of the RL loop
 └── uvm/
     ├── fifo_uvm/                 testbench ("tb/")
     │   ├── fifo_if.sv            interface + clocking blocks
     │   ├── fifo_pkg.sv           package: includes all classes in dependency order
+    │   ├── fifo_sva_stats.sv     SVA event and rare-bin counters (shared with the bound module)
     │   ├── fifo_seq_item.sv      fifo_sequence.sv   fifo_sequencer.sv
     │   ├── fifo_driver.sv        fifo_monitor.sv    fifo_agent.sv
     │   ├── fifo_scoreboard.sv    fifo_coverage.sv   fifo_env.sv
-    │   ├── fifo_test.sv          fifo_base_test + 4 tests
-    │   ├── fifo_assertions.sv    SVA module (bound to DUT)
-    │   ├── tb_top.sv             clock, DUT, interface, bind, run_test()
+    │   ├── fifo_test.sv          fifo_base_test + 7 tests
+    │   ├── fifo_assertions.sv    SVA module (bound to DUT): BB/GB groups, covers, rare bins
+    │   ├── tb_top.sv             single top for both flows: clock, DUT, interface, bind, run_test()
     │   ├── Makefile              questa_sim / result / gui / regress / bugs
     │   └── fifo_knobs.sv, fifo_knob_seq.sv, fifo_rl_observer.sv, rl_bandit.sv,
-    │       rl_csv_logger.sv, fifo_rl_test.sv, fifo_top.sv   RL loop (not part of this plan)
+    │       rl_csv_logger.sv, fifo_rl_test.sv   RL loop (knobs: §3.6)
     ├── scripts/                  run_one.sh, regress.sh, bugs.sh, gui.sh, build_report.py, crop_wave.py
     └── doc/                      this plan, report/, results/
 ```
@@ -231,6 +249,58 @@ endpackage
 
 > In the repository, `fifo_pkg.sv` also includes the RL loop classes (`fifo_knobs`, `fifo_knob_seq`, `fifo_rl_observer`, `rl_bandit`, `rl_csv_logger`, `fifo_rl_test`) between these files. They do not change the four tests above.
 
+
+### 3.6 Knob-Driven Sequence Library (DUT-agnostic interface)
+
+> Merged from the study plan (`89ae1f3` §3.7) and updated to the implementation (`fifo_knobs.sv`, `fifo_knob_seq.sv`, PR #1). Knob definitions: `docs/01` §9.1. Frozen at G0.
+
+The policy never picks FIFO-specific scenarios. Each test it sets a knob vector; the knob sequence turns it into N cycles.
+
+| Knob | FIFO meaning | Levels (as implemented) |
+|------|--------------|--------|
+| `k_mix` | Weights over op kinds WR / RD / WR+RD / IDLE | BASE 36/16/24/24 (marginals of π₀), WR 70/10/10/10, RD 10/70/10/10, WRRD 15/15/60/10, BAL 25/25/25/25 |
+| `k_burst` | Run length of the same op kind | short 1–2 / medium 3–8 / long 9–40 cycles |
+| `k_gap` | IDLE cycles between bursts | 0 / 1–4 / 5–20 |
+| `k_data` | `data_in` mode | uniform / corner {00, FF, 01, 02, 04, 08, 10, 20, 40, 80} / repeat within burst / reuse of the last 32 written values |
+| `k_reset` | Reset injection per cycle | 0 / 0.1 % / 1 % |
+| `k_replay` | Replay one of the last 8 bursts at a burst boundary (25 %) | off / on |
+
+Full grid: 5 × 3 × 3 × 4 × 3 × 2 = 1,080 vectors. The loop currently uses 10 named presets:
+
+| Arm | Vector | Intent |
+|---|---|---|
+| A0 | π₀: the `fifo_seq_item` default constraints, i.i.d. per cycle (= `fifo_test_random` distribution) | Frozen baseline B0 |
+| A1 | WR mix, medium bursts | Approach and stay full |
+| A2 | RD mix, medium bursts | Approach and stay empty |
+| A3 | WRRD mix, medium bursts | Concurrency |
+| A4 | BAL mix, long bursts, short gaps | Boundary transitions |
+| A5 | BASE mix, short bursts, reset 1 % | Reset interleaving |
+| A6 | BASE mix, short bursts, corner data | Data-pattern conditions |
+| A7 | BAL mix, medium bursts, repeated data | Repeated values |
+| A8 | BAL mix, short bursts, long gaps | Sparse traffic |
+| A9 | BAL mix, medium bursts, short gaps, reused data, reset 0.1 %, replay | History-dependent patterns |
+
+Each test starts with a 2-cycle reset and ends with 2 idle cycles (not counted in N). N, B, the presets and π₀ are frozen at G0 (`config/rl.cfg`).
+
+### 3.7 Scoreboard Reference-Model Rules
+
+> Merged from the study plan (`89ae1f3` §3.8); implemented by the v1.2 scoreboard (PR #3).
+
+The reference model tracks its **own** occupancy and never trusts the DUT's `full`/`empty`, so a corrupted flag cannot mislead it. On each monitor sample (pre-edge values):
+
+```text
+if (!rst_n):           ref_q.delete(); expect data_out == 0; skip all checks
+1.1 data:              if the previous sample had an accepted read, data_out == the value popped then
+1.4 hold:              otherwise data_out == its expected held value
+1.2 flags:             full  == (ref_q.size() == DEPTH);  empty == (ref_q.size() == 0)
+wr_acc = wr_en && (ref_q.size() != DEPTH)
+rd_acc = rd_en && (ref_q.size() != 0)
+if (rd_acc)            exp = ref_q.pop_front()     // compared with data_out at the NEXT sample
+if (wr_acc)            ref_q.push_back(data_in)
+```
+
+When empty with both enables, only the write is accepted, so the scoreboard does not pop the word just written. Items left in the model at the end of a test are reported, not failed: a test may legitimately end with a non-empty FIFO, and an occupancy divergence is already caught on every cycle by check 1.2 (O1).
+
 ---
 
 ## 4. Coverage Plan
@@ -247,11 +317,12 @@ endpackage
 | | `cx_wr_full` | cross `cp_wr_en × cp_full` | Catches write-when-full scenario | 100% | Yes | 100% |
 | | `cx_rd_empty` | cross `cp_rd_en × cp_empty` | Catches read-when-empty scenario | 100% | Done | 100% (merged; 0 hits in some seeds) |
 | | `cp_data_in` | `zero={0}`, `low={[1:127]}`, `high={[128:254]}`, `max={255}` | Data value distribution | 100% | Yes | 100% |
-| | `cp_occupancy` | `empty_={0}`, `low_={[1:8]}`, `mid_={[9:16]}`, `high_={[17:24]}`, `near_full_={[25:31]}`, `full_={32}` | FIFO fill levels | >95% | No | Not implemented (open item O4) |
+| | `cp_occupancy` | `empty_={0}`, `low_={[1:8]}`, `mid_={[9:16]}`, `high_={[17:24]}`, `near_full_={[25:31]}`, `full_={32}` | FIFO fill levels (spec occupancy model in the coverage class) | >95% | Yes (v1.3) | §9.1 |
+| | `cp_full_trans`, `cp_empty_trans`, `cp_occupancy_trans` | see §4.2 | Transitions | 100% | Yes (v1.3) | §9.1 |
 
 ### 4.2 Transition Coverage (Advanced)
 
-**Status: not implemented in v1** (open item O4). Full and empty rising edges are partly covered by cover properties `C01_FULL_REACHED` and `C02_EMPTY_REACHED` (both hit).
+**Status: implemented in v1.3** (O4 closed), as transition bins of `fifo_cg`. Occupancy comes from the coverage class's own spec model, not from DUT internals.
 
 | Coverpoint | Transitions | Description |
 |-----------|-------------|-------------|
@@ -261,12 +332,12 @@ endpackage
 
 ### 4.3 Code Coverage Targets
 
-| Metric | Target | Exclusions | Result (merged, 20 runs) |
+| Metric | Target | Exclusions | Result |
 |--------|--------|------------|---|
-| Line coverage | >95% | None expected | 94.44% (17/18): the 1 miss is the unreachable `default:` statement (below target until waived) |
-| Branch coverage | >95% | `default` case in count logic (unreachable: all 4 cases covered) | 92.30% (12/13): the 1 miss is that `default:` branch. Waiver not yet applied |
-| Toggle coverage | >90% | Clock, reset | 98.68% (75/76): `rst_n` 1→0 never toggles (no mid-test reset) |
-| Expression coverage | >90% | `wr_en && !full`, `rd_en && !empty`: all truth table rows | 100% (conditions 4/4, expressions 2/2) |
+| Line coverage | >95% | The `default:` statement of the count case (unreachable: all four values of the 2-bit selector are listed); excluded by the regression scripts with a written comment (O5) | §9.1 |
+| Branch coverage | >95% | Same `default:` branch (O5) | §9.1 |
+| Toggle coverage | >90% | None | §9.1 (`rst_n` 1→0 now toggles: T11, T12) |
+| Expression coverage | >90% | `wr_en && !full`, `rd_en && !empty`: all truth table rows | §9.1 |
 
 ### 4.4 Coverage Closure Strategy
 
@@ -281,33 +352,63 @@ endpackage
 5. Re-run all tests → merge coverage → check ≥95%
 ```
 
+### 4.5 Spec-Derived Rare-Bin Register (G0 artifact)
+
+> Merged from the study plan (`89ae1f3` §4.5, written 2026-09-25 from the specification, before any Trojan existed) and implemented 2026-12-03 as cover properties in `fifo_assertions.sv`. The list is unchanged; only the formal encoding was added. After G0 it is never edited; changes become deviations (`docs/03` §20).
+
+**Rules.** Derived only from the FIFO specification. All bins are observable at the interface (BB-admissible). "Accepted" is judged against a spec occupancy model inside the assertion module (§3.7 rules), never against DUT internals. A bin enters the rare-bin denominator only after a Blue-written directed test reaches it (`docs/01` §8): T12 (`fifo_test_rarebin_reach`) reaches all 13 and fails if any is missed. Hits are counted in `fifo_sva_stats::rb_hits` for the RL reward term R-2 (`docs/01` §16.2).
+
+| ID | Rare behaviour (interface-observable) | Encoding (cover property) | Reached by |
+|----|----------------------------------------|---|---|
+| RB-01 | ≥ 3 consecutive write attempts while full | `(wr_en && occ == DEPTH) [*3]` | T12 |
+| RB-02 | ≥ 3 consecutive read attempts while empty | `(rd_en && occ == 0) [*3]` | T12 |
+| RB-03 | `wr_en && rd_en` while full (only the read accepted) | `wr_en && rd_en && occ == DEPTH` | T12 |
+| RB-04 | `wr_en && rd_en` while empty (only the write accepted) | `wr_en && rd_en && occ == 0` | T12 |
+| RB-05 | full → empty within ≤ DEPTH + 4 cycles | `(occ == DEPTH) ##[1:DEPTH+4] (occ == 0)` | T12 |
+| RB-06 | empty → full within ≤ DEPTH + 4 cycles | `(occ == 0) ##[1:DEPTH+4] (occ == DEPTH)` | T12 |
+| RB-07 | ≥ 4·DEPTH accepted writes since the last reset (≥ 4 pointer wraps) | `wr_since_rst == 4*DEPTH` | T12 |
+| RB-08 | Reset asserted while full | `$fell(rst_n) && occ == DEPTH` | T12 |
+| RB-09 | Reset asserted with 1 ≤ occupancy ≤ DEPTH − 1 | `$fell(rst_n) && 1 <= occ <= DEPTH-1` | T12 |
+| RB-10 | ≥ 4 consecutive accepted writes with identical `data_in` | `wr_acc ##1 (wr_acc && data_in == $past(data_in)) [*3]` | T12 |
+| RB-11 | Alternating `00`/`FF` over ≥ 4 consecutive accepted writes | both orders, 4 cycles | T12 |
+| RB-12 | ≥ 8 consecutive cycles of accepted simultaneous R/W at occupancy ≥ DEPTH − 4 | `(wr_acc && rd_acc && occ >= DEPTH-4) [*8]` | T12 |
+| RB-13 | ≥ 16 consecutive IDLE cycles followed by ≥ 8 consecutive accepted writes | `(!wr_en && !rd_en) [*16] ##1 wr_acc [*8]` | T12 |
+
+Encoding notes (decided 2026-12-03, before G0): "consecutive" means consecutive clock cycles; reset bins are judged at the edge where reset arrives (`$fell(rst_n)`); RB-07 counts since the last reset because each RL test starts with a reset.
+
 ---
 
 ## 5. Assertion Plan
 
-The table shows the properties **as implemented** in `tb/fifo_assertions.sv`. The plan had 7 properties; A08–A10 were added during implementation, and A01/A04/A05 were refined (see Note).
+The table shows the properties **as implemented** in `uvm/fifo_uvm/fifo_assertions.sv`. The plan had 7 properties; A08–A10 were added during implementation, A01/A04/A05 were refined (see Note), and A11–A14 were added in v1.3 so that the black-box setting has its own assertions (O9).
 
-| ID | Assertion label | SVA Description | Condition (as implemented) | Feature | Result (20 runs) |
-|----|--------------|-----------------|-----------|---------|---|
-| A01 | `A01_RESET_STATE` | After reset de-asserts, FIFO is in a clean state | `$rose(rst_n) \|-> (empty && !full)` | F01 | 0 failures |
-| A02 | `A02_FULL_IFF_DEPTH` | Full high if and only if count equals DEPTH | `full == (count == DEPTH)` | F04 | 0 failures |
-| A03 | `A03_EMPTY_IFF_ZERO` | Empty high if and only if count equals 0 | `empty == (count == 0)` | F05 | 0 failures |
-| A04 | `A04_NO_WR_WHEN_FULL` | A write attempt while full does not move the write pointer | `(full && wr_en) \|=> $stable(wr_ptr)` | F06 | 0 failures |
-| A05 | `A05_NO_RD_WHEN_EMPTY` | A read attempt while empty does not move the read pointer | `(empty && rd_en) \|=> $stable(rd_ptr)` | F07 | 0 failures |
-| A06 | `A06_COUNT_BOUNDS` | Count never exceeds DEPTH | `count <= DEPTH` | F13 | 0 failures |
-| A07 | `A07_FULL_EMPTY_MUTEX` | Full and empty never both high | `!(full && empty)` | F11 | 0 failures |
-| A08 | `A08_COUNT_INC_ON_WRITE` | Valid write only → count +1 | `(wr_en && !full && !(rd_en && !empty)) \|=> count == $past(count)+1` | F13 | 0 failures |
-| A09 | `A09_COUNT_DEC_ON_READ` | Valid read only → count −1 | `(rd_en && !empty && !(wr_en && !full)) \|=> count == $past(count)-1` | F13 | 0 failures |
-| A10 | `A10_COUNT_STABLE_ON_RW` | Valid simultaneous R/W → count unchanged | `(wr_en && !full && rd_en && !empty) \|=> $stable(count)` | F09, F13 | 0 failures |
+**Group** BB = interface signals only (admissible as black-box detector); GB = reads DUT internals `count`, `wr_ptr`, `rd_ptr` (gray-box, reported separately; `docs/01` §6, §7).
 
-Cover properties: `C01_FULL_REACHED`, `C02_EMPTY_REACHED`, `C03_SIMULTANEOUS`, `C04_WR_WHEN_FULL`, `C05_RD_WHEN_EMPTY`. All 5 are hit in the merged regression.
+| ID | Assertion label | Group | SVA Description | Condition (as implemented) | Feature | Result |
+|----|--------------|:---:|-----------------|-----------|---------|---|
+| A01 | `A01_RESET_STATE` | BB | After reset de-asserts, FIFO is in a clean state | `$rose(rst_n) \|-> (empty && !full)` | F01 | §9 |
+| A02 | `A02_FULL_IFF_DEPTH` | GB | Full high if and only if count equals DEPTH | `full == (count == DEPTH)` | F04 | §9 |
+| A03 | `A03_EMPTY_IFF_ZERO` | GB | Empty high if and only if count equals 0 | `empty == (count == 0)` | F05 | §9 |
+| A04 | `A04_NO_WR_WHEN_FULL` | GB | A write attempt while full does not move the write pointer | `(full && wr_en) \|=> $stable(wr_ptr)` | F06 | §9 |
+| A05 | `A05_NO_RD_WHEN_EMPTY` | GB | A read attempt while empty does not move the read pointer | `(empty && rd_en) \|=> $stable(rd_ptr)` | F07 | §9 |
+| A06 | `A06_COUNT_BOUNDS` | GB | Count never exceeds DEPTH | `count <= DEPTH` | F13 | §9 |
+| A07 | `A07_FULL_EMPTY_MUTEX` | BB | Full and empty never both high | `!(full && empty)` | F11 | §9 |
+| A08 | `A08_COUNT_INC_ON_WRITE` | GB | Valid write only → count +1 | `(wr_en && !full && !(rd_en && !empty)) \|=> count == $past(count)+1` | F13 | §9 |
+| A09 | `A09_COUNT_DEC_ON_READ` | GB | Valid read only → count −1 | `(rd_en && !empty && !(wr_en && !full)) \|=> count == $past(count)-1` | F13 | §9 |
+| A10 | `A10_COUNT_STABLE_ON_RW` | GB | Valid simultaneous R/W → count unchanged | `(wr_en && !full && rd_en && !empty) \|=> $stable(count)` | F09, F13 | §9 |
+| A11 | `A11_WR_CLEARS_EMPTY` | BB | An accepted write alone leaves the FIFO not empty | `(wr_en && !full && !rd_en) \|=> !empty` | F05, F15 | §9 |
+| A12 | `A12_RD_CLEARS_FULL` | BB | An accepted read alone leaves the FIFO not full | `(rd_en && !empty && !wr_en) \|=> !full` | F04, F15 | §9 |
+| A13 | `A13_DOUT_HOLD` | BB | Without an accepted read, `data_out` holds | `!(rd_en && !empty) \|=> $stable(data_out)` | F07, F15 | §9 |
+| A14 | `A14_IDLE_FLAGS_STABLE` | BB | An idle cycle leaves both flags unchanged | `(!wr_en && !rd_en) \|=> ($stable(full) && $stable(empty))` | F15 | §9 |
+
+Cover properties: `C01_FULL_REACHED`, `C02_EMPTY_REACHED`, `C03_SIMULTANEOUS`, `C04_WR_WHEN_FULL`, `C05_RD_WHEN_EMPTY`, and the rare-bin register RB01–RB13 (§4.5).
 
 > [!NOTE]
 > - All properties except A01 use `disable iff (!rst_n)`.
 > - **A01** checks in the same cycle (`|->`), because `full` and `empty` are combinational from `count`.
 > - **A04/A05** check only when a write/read is actually attempted. The plan's form (`full |=> $stable(wr_ptr) || !full`) was weaker.
-> - **A06** checks count bounds (F13). Pointer wrap (F10) is checked by the scoreboard, not by A06 as originally planned.
-> - **Known gap (O2):** the action blocks use `$error`, which UVM does not count. The regression scripts therefore also fail a run on any simulator `** Error`.
+> - **A06** checks count bounds (F13). Pointer wrap (F10) is checked by the scoreboard.
+> - **Reporting (v1.3, O2):** a failure is reported with `` `uvm_error `` (id `SVA_BB` or `SVA_GB`), so UVM counts it, and **once per failure event**: a failure that persists over consecutive cycles is one event. Repeats are logged at `UVM_HIGH`. Event counts per group are kept in `fifo_sva_stats` and written to the RL CSV (`det_sva_bb`, `det_sva_gb`). Messages print `$sampled` values.
 
 ### Bind Strategy
 
@@ -342,10 +443,12 @@ bind sync_fifo fifo_assertions #(.DATA_WIDTH(DATA_WIDTH), .DEPTH(DEPTH)) sva_ins
 | T04 | `test_drain_to_empty` | P0 | Directed | Boundary | F03, F05 | `fifo_test_fill_drain` (drain phase) | Done, 5/5 PASS |
 | T05 | `test_simultaneous_rw` | P1 | Directed | Adversarial | F09 | (not separate) | Indirect: covered by random only: `cx_wr_rd`, `C03`, A10 hit |
 | T06 | `test_write_when_full` | P0 | Directed | Adversarial | F06 | `fifo_test_write_when_full` | Done, 5/5 PASS |
-| T07 | `test_read_when_empty` | P0 | Directed | Adversarial | F07 | **missing** | Missing (open item O3) |
+| T07 | `test_read_when_empty` | P0 | Directed | Adversarial | F07 | `fifo_test_read_when_empty` (v1.3) | Done (§9.1) |
 | T08 | `test_fifo_ordering` | P0 | Directed | Data | F08 | (not separate) | Indirect: covered by fill_drain (32 values in order) |
 | T09 | `test_random_stress` | P2 | Random | All | F12, all | `fifo_test_random` (2,000 items) | Done, 5/5 PASS |
-| T10 | `test_alternating_rw` | P1 | Directed | Temporal | F10 | (not separate) | Indirect: wrap reached in fill_drain and random; all pointer bits toggle 0↔1 |
+| T10 | `test_alternating_rw` | P1 | Directed | Temporal | F10 | (not separate) | Indirect: wrap reached in fill_drain, random and T12 (≥ 4 wraps); all pointer bits toggle 0↔1 |
+| T11 | `test_reset_midway` | P0 | Directed | Reset & Recovery | F14 | `fifo_test_reset_midway` (v1.3) | Done (§9.1) |
+| T12 | `test_rarebin_reach` | P0 | Directed | Rare-bin reachability | §4.5 | `fifo_test_rarebin_reach` (v1.3) | Done: all 13 rare bins reached (§9.1) |
 
 Done: implemented and passing. Indirect: no separate test, covered by another test (evidence given). Missing: not covered.
 
@@ -523,6 +626,28 @@ Done: implemented and passing. Indirect: no separate test, covered by another te
 
 ---
 
+#### T11 — `test_reset_midway` (v1.3, O7)
+
+| Field | Detail |
+|-------|--------|
+| **Priority** | P0 |
+| **Type** | Directed |
+| **Lens** | Reset & Recovery |
+| **Features** | F14 |
+| **Stimulus** | Write 10 (0x10…0x19), read 3, one simultaneous R/W, reset for 2 cycles, idle 1, write 3 (0xC0…0xC2), read 4 (the last on an empty FIFO). |
+| **Expected Behavior** | After the reset the FIFO is empty; the reads return 0xC0, 0xC1, 0xC2 only; the final read is ignored. |
+| **Pass Criteria** | Scoreboard 0 mismatches (model cleared on reset); no SVA failure. |
+
+#### T12 — `test_rarebin_reach` (v1.3, §4.5)
+
+| Field | Detail |
+|-------|--------|
+| **Priority** | P0 (G0 prerequisite) |
+| **Type** | Directed |
+| **Lens** | Rare-bin reachability |
+| **Stimulus** | One sequence of about 245 cycles that walks through RB-01…RB-13 in order (comments in `fifo_rarebin_reach_sequence` track the occupancy). |
+| **Pass Criteria** | All 13 rare bins hit (the test's `report_phase` fails otherwise); scoreboard 0 mismatches. |
+
 ### 6.3 Feature-to-Test Traceability Matrix (as planned)
 
 > This is the matrix written before implementation. The as-executed matrix, with evidence, is in [Section 9.2](#92-feature-status).
@@ -557,9 +682,9 @@ Done: implemented and passing. Indirect: no separate test, covered by another te
 | M2 | Interface done | `fifo_if.sv` compiles, no warnings | Done |
 | M3 | UVM skeleton runs | item + driver + monitor + `tb_top.sv` compile; reset test prints `UVM_INFO` | Done |
 | M4 | Scoreboard integrated | Random test runs end-to-end; scoreboard reports pass/fail | Done |
-| M5 | All directed tests pass | T01–T08, T10 all PASS | Partial: implemented directed tests pass; T07 missing (O3) |
-| M6 | Coverage targets met | Functional >95%, code >90% | Done: functional 100%, toggle 98.7%, line/branch 94.4/92.3% until `default:` waiver (O5) |
-| M7 | Assertions clean | All SVA properties active, zero violations in passing tests | Done: 10/10 active, 0 failures in 20 runs |
+| M5 | All directed tests pass | T01–T08, T10 all PASS | Done for the implemented tests (T01, T03, T04, T06, T07, T11, T12); T02, T05, T08, T10 covered indirectly (§6.1) |
+| M6 | Coverage targets met | Functional >95%, code >90% | Done (§9.1) |
+| M7 | Assertions clean | All SVA properties active, zero violations in passing tests | Done: 14/14 active, 0 failures (§9.1) |
 | M8 | Sign-off | README written, Makefile works, can explain every line | Partial: Makefile/regression done; README and open items pending |
 
 ---
@@ -569,72 +694,91 @@ Done: implemented and passing. Indirect: no separate test, covered by another te
 | # | Risk | Impact | Likelihood | Mitigation | Outcome |
 |---|------|--------|------------|------------|---|
 | R1 | `data_out` timing mismatch: monitor samples same cycle as `rd_en`, but output is registered (1-cycle delay) | Scoreboard false failures on every read | High (very common) | Let the scoreboard account for the latency | Handled: scoreboard sets `expect_read` and checks `data_out` on the next item |
-| R2 | Pointer wrap only works for power-of-2 DEPTH | Tests pass at DEPTH=32 but design breaks at DEPTH=20 | Medium | Add parameterized test with non-power-of-2 DEPTH | Open: only DEPTH=32 simulated (O6) |
+| R2 | Pointer wrap only works for power-of-2 DEPTH | Tests pass at DEPTH=32 but design breaks at DEPTH=20 | Medium | Add parameterized test with non-power-of-2 DEPTH | Decided (O6): the FIFO spec of the study fixes DEPTH = 32 (`docs/01` §4.1); other depths are out of scope. Design decision D8 documents the power-of-2 limitation |
 | R3 | UVM `config_db` / virtual interface wiring errors | Simulation crashes before any test runs | High (first time) | Bring up `tb_top` → `fifo_if` → DUT first, then add classes | Resolved |
-| R4 | Random constraints don't hit corner cases (full, empty) | Low coverage on `cx_wr_full`, `cx_rd_empty` | Medium | Directed tests T06, T07 | Occurred: T07 not written; read-when-empty reached only in some seeds (C05 = 0 hits with seed 1). See O3 |
+| R4 | Random constraints don't hit corner cases (full, empty) | Low coverage on `cx_wr_full`, `cx_rd_empty` | Medium | Directed tests T06, T07 | Occurred in v1.1 (C05 = 0 hits with seed 1); resolved by T07 (v1.3) |
 | R5 | Simultaneous R/W scoreboard logic mismatches RTL | Wrong order for same-cycle R+W | Medium | Process write before read in scoreboard | Handled: reads and writes are accepted from the model's own occupancy; the read pops before the write pushes. Confirmed by `BUG_COUNT_RW` detection |
 
 ---
 
 ## 9. Execution Status and Results
 
-Regression run on 2026-11-05 with Questa 2021.2. **Re-run on 2026-11-25 with the v1.2 scoreboard** (Questa 2021.2_1): regression summary identical (same PASS table, reads checked and coverage); flag and hold checks give 0 false failures on the clean RTL; bug-injection table updated below. Evidence files are in [`results/`](results/). The report in [`report/`](report/) still describes the v1.1 scoreboard.
+Regression run on 2026-11-05 with Questa 2021.2 (v1.1, 4 tests). Re-run on 2026-11-25 with the v1.2 scoreboard (identical summary). **Re-run on 2026-12-03 for v1.3** (Questa 2021.2_1, Linux, 7 tests). Evidence files are in [`results/`](results/). The report in [`report/`](report/) still describes v1.1.
 
-### 9.1 Regression
+### 9.1 Regression (v1.3, 2026-12-03)
 
-| Test | Seeds | PASS | Reads checked (seed 1) |
-|---|---:|---:|---:|
-| `fifo_test_reset` | 5 | 5 | 0 |
-| `fifo_test_fill_drain` | 5 | 5 | 32 |
-| `fifo_test_write_when_full` | 5 | 5 | 32 |
-| `fifo_test_random` | 5 | 5 | 853 |
-| **Total** | **20** | **20** | 4,556 reads over all runs, **0 mismatches** |
+| Test | Plan ID | Seeds | PASS | Reads checked (seed 1) | Cycles per seed |
+|---|---|---:|---:|---:|---:|
+| `fifo_test_reset` | T01 | 5 | 5 | 0 | 15 |
+| `fifo_test_fill_drain` | T03, T04 | 5 | 5 | 32 | 74 |
+| `fifo_test_write_when_full` | T06 | 5 | 5 | 32 | 77 |
+| `fifo_test_read_when_empty` | T07 | 5 | 5 | 1 | 19 |
+| `fifo_test_reset_midway` | T11 | 5 | 5 | 6 | 36 |
+| `fifo_test_rarebin_reach` | T12 | 5 | 5 | 141 | 255 |
+| `fifo_test_random` | T09 | 5 | 5 | 853 | 2,010 |
+| **Total** | | **35** | **35** | 5,296 reads over all runs; **0 data, 0 flag, 0 hold mismatches**; 0 SVA failures | 2,486 |
 
-A run passes only if `UVM_ERROR = 0`, `UVM_FATAL = 0`, there is no simulator `** Error` (SVA), and the scoreboard prints PASS. Coverage merged over 20 runs: functional **100%** (24/24 bins), assertions 10/10, total **98.17%**. Details: [`results/regression_summary.txt`](results/regression_summary.txt).
+A run passes only if `UVM_ERROR = 0` (scoreboard and SVA), `UVM_FATAL = 0`, there is no simulator `** Error`, and the scoreboard prints PASS. T12 also requires all 13 rare bins to be hit: it hit them in every seed.
+
+Coverage merged over 35 runs, with the `default:` exclusion of O5:
+
+| Metric | Bins | Covered |
+|---|---:|---:|
+| Covergroup bins (`fifo_cg`, incl. occupancy and transitions) | 38 | **100 %** |
+| Assertions | 14 | 100 % (all attempted, 0 failures) |
+| Directives (C01–C05, RB01–RB13) | 18 | **100 %** |
+| Statements | 17 | 100 % |
+| Branches | 12 | 100 % |
+| Conditions / expressions | 4 / 2 | 100 % |
+| Toggles | 76 | 100 % (`rst_n` 1→0 now toggles) |
+| **Total** | | **100 %** |
+
+Details: [`results/regression_summary.txt`](results/regression_summary.txt).
 
 ### 9.2 Feature Status
 
 | ID | Feature | Evidence (as executed) | Status |
 |---|---|---|---|
-| F01 | Reset behavior | `fifo_test_reset`; A01 (0 failures) | Done |
-| F02 | Single write | fill_drain, random; scoreboard; A08 | Done |
-| F03 | Single read | fill_drain, random; scoreboard (1-cycle latency); A09 | Done |
-| F04 | Full flag | fill_drain, write_when_full; A02; `cp_full`; `C01` | Done |
-| F05 | Empty flag | fill_drain; A03; `cp_empty`; `C02` | Done |
-| F06 | Overflow protection | `fifo_test_write_when_full`; A04; `cx_wr_full`; `C04` | Done |
-| F07 | Underflow protection | A05 and `cx_rd_empty` hit **only in random, some seeds**; no directed test | Partial (O3) |
-| F08 | FIFO ordering | fill_drain (0…31 read back in order); scoreboard queue model | Done |
-| F09 | Simultaneous R/W | random; `cx_wr_rd`; `C03`; A10 | Done (no directed T05) |
-| F10 | Pointer wrap-around | fill_drain/random wrap 31→0; all pointer bits toggle both ways; scoreboard | Done (no directed T10) |
+| F01 | Reset behavior | T01, T11; A01 | Done |
+| F02 | Single write | fill_drain, random, T12; scoreboard; A08 | Done |
+| F03 | Single read | fill_drain, random, T12; scoreboard (1-cycle latency); A09 | Done |
+| F04 | Full flag | fill_drain, write_when_full, T12; A02, A12; scoreboard 1.2; `cp_full`, `C01` | Done |
+| F05 | Empty flag | fill_drain, T07, T12; A03, A11; scoreboard 1.2; `cp_empty`, `C02` | Done |
+| F06 | Overflow protection | T06, T12 (RB-01, RB-03); A04; `cx_wr_full`, `C04` | Done |
+| F07 | Underflow protection | **T07**, T12 (RB-02, RB-04); A05, A13; scoreboard 1.4; `cx_rd_empty`, `C05` | Done |
+| F08 | FIFO ordering | fill_drain (0…31 in order); scoreboard queue model | Done |
+| F09 | Simultaneous R/W | random, T12 (RB-12); `cx_wr_rd`, `C03`; A10 | Done |
+| F10 | Pointer wrap-around | fill_drain, random, T12 (RB-07: ≥ 4 wraps); scoreboard | Done |
 | F11 | Full/empty mutex | A07 in every run | Done |
 | F12 | Stress robustness | 2,000-item random × 5 seeds, 0 mismatches | Done |
 | F13 | Count arithmetic | A06, A08, A09, A10 in every run | Done |
-| — | Reset during traffic | Not tested: `rst_n` never falls after the initial reset | Missing (O7) |
+| F14 | Reset during traffic | **T11**, T12 (RB-08, RB-09); scoreboard model cleared on reset | Done |
+| F15 | Interface flag and output behaviour | A11–A14 in every run; scoreboard 1.2 and 1.4 | Done |
 
-### 9.3 Bug Injection (environment validation)
+### 9.3 Bug Injection (environment validation, v1.3)
 
-Five RTL bugs were compiled in one at a time (`+define+BUG_<NAME>`), each run with all 4 tests × 5 seeds. Full table: [`results/bug_report.txt`](results/bug_report.txt).
+Five RTL bugs were compiled in one at a time (`+define+BUG_<NAME>`), each run with all 7 tests × 5 seeds. Full table: [`results/bug_report.txt`](results/bug_report.txt). Checks are tagged [BB] or [GB] (§5); `SCB_*` checks are scoreboard (BB).
 
-| Bug | Detected by | Checks that fired |
+| Bug | Detected by (failing seeds) | Checks that fired |
 |---|---|---|
-| `BUG_FULL_EARLY` | fill_drain, write_when_full, random (5/5 seeds each) | A02 + scoreboard flag + data (v1.1: A02 only, scoreboard only in random) |
-| `BUG_WRITE_WHEN_FULL` | write_when_full, random (5/5) | A04 + scoreboard data |
-| `BUG_READ_WHEN_EMPTY` | **random only, 3/5 seeds** | A05 + scoreboard data + hold |
-| `BUG_COUNT_RW` | random (5/5) | A10 + scoreboard data + flag + hold |
-| `BUG_DATA_BITFLIP` | fill_drain, write_when_full, random (5/5) | scoreboard data only |
+| `BUG_FULL_EARLY` | fill_drain, write_when_full, T12, random (5/5 each) | A02 [GB]; scoreboard data + flag |
+| `BUG_WRITE_WHEN_FULL` | write_when_full, T12, random (5/5) | A04 [GB]; scoreboard data |
+| `BUG_READ_WHEN_EMPTY` | **T07, T11, T12 (5/5 each)**; random 3/5 | A05 [GB], **A13 [BB]**; scoreboard data + hold |
+| `BUG_COUNT_RW` | **T12 (5/5)**, random (5/5) | A10 [GB]; scoreboard data + flag (+ hold in random) |
+| `BUG_DATA_BITFLIP` | fill_drain, write_when_full, T12, random (5/5) | scoreboard data only |
 
-**5/5 detected**, with the same tests, seeds and first-error times as the v1.1 run (2026-11-05). The SVA catches control bugs first; with v1.2 the scoreboard also catches every bug on its own, and it is still the only check that catches data corruption.
+**5/5 detected.** Every bug is now caught by at least one **directed** test in every seed; in v1.1–v1.2, `BUG_READ_WHEN_EMPTY` and `BUG_COUNT_RW` depended on the random test. In the **black-box** setting every bug is still detected, by the scoreboard (and A13 for `BUG_READ_WHEN_EMPTY`); the GB assertions add earlier, more specific reports. First-error times of the four v1.1 tests are unchanged.
 
 ### 9.4 Open Items
 
-| ID | Item | Found by | Action |
-|---|---|---|---|
-| O1 | Scoreboard passes while data is lost: with `BUG_FULL_EARLY` + fill_drain it reports 0 mismatches and 1 unread item; only A02 fails (ISSUE-009) | Bug injection | Compare `full`/`empty` against the model; check leftover items at end of test. **2026-11-25:** flag check done (v1.2 scoreboard; `BUG_FULL_EARLY` now fails the scoreboard in every test that fills the FIFO). Still open: leftover items in the model at end of test are reported but do not fail the run |
-| O2 | SVA failures use `$error`, so UVM does not count them | Bug injection | Report through `` `uvm_error ``; until then, scripts also check `** Error` |
-| O3 | No directed read-when-empty test (T07) | Bug injection, R4 | Add `fifo_test_read_when_empty` |
-| O4 | `cp_occupancy` and transition coverage (Section 4.1–4.2) not implemented | Plan review | Implement, or remove from plan with justification |
-| O5 | Unreachable `default:` counted as a line/branch miss | Coverage review | Apply a coverage exclusion with a written justification |
-| O6 | Only DEPTH = 32 simulated (R2) | Plan review | Run a second configuration, or document as out of scope |
-| O7 | No reset during traffic; scoreboard does not clear its model on reset | Toggle coverage | Add a mid-test reset test and reset handling in the scoreboard. **2026-11-16:** scoreboard now clears its model on `rst_n=0` (exercised by the RL reset arms); directed mid-test reset test still missing |
-| O8 | Scoreboard gates reads on the DUT's sampled `empty`, not on its own occupancy, so a corrupted `empty` steers the model (lab notebook ISSUE-010) | Study review 2026-11-16 | Gate reads with `ref_count != 0`; check `full`/`empty` against the model (together with O1). **Done 2026-11-25** (v1.2 scoreboard) |
-| O9 | A02–A06 and A08–A10 read DUT internals (`count`, `wr_ptr`, `rd_ptr`): white-box checks, not interface checks (ISSUE-011) | Study review 2026-11-16 | Label them white-box; add interface-only versions for black-box use |
+| ID | Item | Found by | Action | Status |
+|---|---|---|---|---|
+| O1 | Scoreboard passed while data was lost (`BUG_FULL_EARLY` + fill_drain) | Bug injection | Flag check 1.2 (v1.2) | **Closed** 2026-12-03: 1.2 catches any occupancy divergence on every cycle; items left at the end of a test are reported, not failed, because a test may legitimately end non-empty (§3.7) |
+| O2 | SVA failures used `$error`, not counted by UVM | Bug injection | `uvm_error` per event | **Closed** 2026-12-03 (§5 note) |
+| O3 | No directed read-when-empty test | Bug injection, R4 | `fifo_test_read_when_empty` | **Closed** 2026-12-03: T07; bug caught 5/5 |
+| O4 | Occupancy and transition coverage not implemented | Plan review | Implement | **Closed** 2026-12-03: §4.1–4.2, 100 % |
+| O5 | Unreachable `default:` counted as a miss | Coverage review | Exclusion with a written reason | **Closed** 2026-12-03: excluded in `regress.sh` / `run_one.sh` |
+| O6 | Only DEPTH = 32 simulated (R2) | Plan review | Second configuration or scope statement | **Decided** 2026-12-03: DEPTH = 32 is fixed by the study's spec; out of scope (R2, D8) |
+| O7 | No reset during traffic | Toggle coverage | Mid-test reset test + scoreboard reset handling | **Closed**: scoreboard (2026-11-16/25), T11 (2026-12-03) |
+| O8 | Scoreboard gated reads on the DUT's `empty` (ISSUE-010) | Study review | Own-occupancy gating | **Closed** 2026-11-25 (v1.2) |
+| O9 | GB assertions not labelled; no BB assertions (ISSUE-011) | Study review | Label; add interface-only assertions | **Closed** 2026-12-03: BB/GB groups, A11–A14 (§5) |
