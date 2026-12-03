@@ -10,6 +10,7 @@
 
 | Date | Change |
 |---|---|
+| 2026-12-03 | Issues 008, 011, 012, 014 resolved, 013 partly; protocol v0.3.2 (§11, §17); FIFO G0 draft `docs/prereg/fifo_g0_draft.md`. |
 | 2026-11-26 | Completion criteria added (scope §17); §1.2 row added. |
 | 2026-11-26 | DUT selection DEC-018 (FIFO + RS232 + wb_conmax; BasicRSA backup). ISSUE-006 resolved on Linux. §0 DUTs, §1.4 multi-DUT roadmap added (old §1.4 → §1.5). |
 | 2026-11-26 | Four decisions taken by the team (DEC-014…DEC-017); docs v0.3.1 updated accordingly; §0 owners, §1.2 and §1.4 updated. |
@@ -44,7 +45,7 @@
 
 ## 1. Current study status
 
-**As of 2026-11-25 (evening).** `main` @ `43cbc4f` (PR #3 merged: scoreboard v1.2). Scope, literature review and protocol v0.3 drafted, **not yet committed**. Task IDs: W-xx, D-xx, RL-xx = `notes/week_2026-11-25_plan.md`; P-/R-/A-/E-xx = scope §16; claims N, S1, S2, M, G, D, P, R = protocol §21. Owner "Đức (proposed)" = not yet agreed with Đức.
+**As of 2026-12-03.** `main` @ `e567f06` (PRs #3–#8 merged). Open PRs: #9 (overall tracklist), #10 (literature reading), #11 (FIFO checkers for G0, plan v1.3), and the G0-draft docs PR. Task IDs: W-xx, D-xx, RL-xx = `notes/week_2026-11-25_plan.md`; P-/R-/A-/E-xx = scope §16; claims N, S1, S2, M, G, D, P, R = protocol §21. Owner "Đức (proposed)" = not yet agreed with Đức.
 
 ### 1.1 Testbench (FIFO)
 
@@ -56,14 +57,14 @@
 | Bug-injection validation (5 RTL bugs × 4 tests × 5 seeds) | Quân | Done; 5/5 detected; re-run 2026-11-25 with scoreboard v1.2 | | `uvm/doc/results/bug_report.txt` |
 | Scoreboard v1.2: PR #1 model (own occupancy; data, flag, hold checks; reset) | Quân | **Done, merged 2026-11-25 (PR #3)**; ISSUE-009, ISSUE-010 resolved | 2026-11-25 | https://github.com/KuanVM/rl-uvm-hw-trojan/pull/3 |
 | Tell Đức about PR #3 (`fifo_rl_test.sv` changed; ask him to rerun `run_rl.do` on Windows) | Quân | Done (messaged Đức); waiting for his check on `fifo_rl_test.sv` and the Windows rerun | 2026-11-26 | PR #3 |
-| Untrack build artifacts (27 files) | Quân | Not started (W-05, RL-00) | 2026-11-30 | |
-| **P-1** One top and one frozen checker set for both flows; RL loop runs with SVA (ISSUE-014) | Quân + Đức (proposed) | Not started (W-06). Prerequisite for every comparison (protocol §13.5) | 2026-12-01 | Scope §16.1 |
-| **P-2** SVA split into interface-only (BB) and internal (GB) groups (ISSUE-011, O9) | Quân | Not started (W-07) | 2026-12-01 | Scope §7, §16.1 |
-| Directed read-when-empty test T07 (O3; `BUG_READ_WHEN_EMPTY` only 3/5) | Quân | Not started (W-08) | 2026-12-01 | FIFO plan §9.3 |
-| SVA failures counted by UVM; `det_sva` column in RL CSV (O2) | Quân + Đức (proposed) | Not started (W-09); feeds reward term R-3 and detector claims | 2026-12-02 | |
-| **P-3** Oracle isolation: bound oracle module writing to its own file + CI grep audit (protocol §15) | Quân | Not started; design note planned (W-12) | 2026-12-04 (note) | Scope §16.1 |
-| Leftover items at end of test fail the run (O1 remainder) | Quân | Open | | FIFO plan §9.4 |
-| Other testbench open items: O4 occupancy/transition coverage, O5 `default:` waiver, O6 second DEPTH, O7 mid-test reset test | Quân | Open | | FIFO plan §9.4 |
+| Untrack build artifacts (27 files) | Quân | Done 2026-12-03 (PR #8) | 2026-12-03 | PR #8 |
+| **P-1** One top and one frozen checker set for both flows; RL loop runs with SVA (ISSUE-014) | Quân + Đức (proposed) | Done 2026-11-27 (PR #4, Đức) | 2026-11-27 | PR #4 |
+| **P-2** SVA split into interface-only (BB) and internal (GB) groups (ISSUE-011, O9) | Quân | Done 2026-12-03 (PR #11): BB A01, A07, A11–A14; GB A02–A06, A08–A10 | 2026-12-03 | FIFO plan v1.3 §5 |
+| Directed read-when-empty test T07 (O3; `BUG_READ_WHEN_EMPTY` only 3/5) | Quân | Done 2026-12-03 (PR #11): `BUG_READ_WHEN_EMPTY` now 5/5 in T07, T11, T12 | 2026-12-03 | FIFO plan v1.3 §9.3 |
+| SVA failures counted by UVM; `det_sva` column in RL CSV (O2) | Quân + Đức (proposed) | Done 2026-12-03 (PR #11): `uvm_error` per event; CSV `det_sva_bb`, `det_sva_gb` | 2026-12-03 | PR #11 |
+| **P-3** Oracle isolation: bound oracle module writing to its own file + CI grep audit (protocol §15) | Quân | Design note written 2026-12-03 (G0 draft §3); implementation with Red | 2026-12-04 | `docs/prereg/fifo_g0_draft.md` §3 |
+| Leftover items at end of test fail the run (O1 remainder) | Quân | Closed 2026-12-03: not a failure by design; occupancy divergence caught each cycle by check 1.2 | 2026-12-03 | FIFO plan v1.3 §3.7, §9.4 |
+| Other testbench open items: O4 occupancy/transition coverage, O5 `default:` waiver, O6 second DEPTH, O7 mid-test reset test | Quân | Closed/decided 2026-12-03: O4 coverage, O5 exclusion, O6 DEPTH fixed by spec, O7 T11 | 2026-12-03 | FIFO plan v1.3 §9.4 |
 | End-of-test objection issue (total 1999 instead of 2000) | Quân | Old testbench replaced; re-check on the new one | | §A 2026-10-24 |
 
 ### 1.2 Plan, documents and decisions
@@ -79,15 +80,15 @@
 | Tag the FIFO handwritten suite as a G0 artifact (`prereg/fifo/handwritten-suite`) | Quân | Blocked by advisor confirmation of DEC-015 (D-03) | | Protocol §4 item 9 |
 | Handwritten suites for DUT 2 and DUT 3 (plan, tests, clean regression), written from the clean host only | Quân | Not started (D-04); needs host choice and a clean host extracted by Red | | DEC-016; scope §6.5 |
 | Effort log for every handwritten suite (hours, LOC); FIFO values labelled as retrospective estimates | Quân | Not started; start with DUT 2 (claim P) | | Protocol §21 |
-| One FIFO plan of record: merge old §0, §3.7, §3.8, §4.5 (`89ae1f3`) into FIFO plan v1.3 (ISSUE-012) | Quân | Not started (W-10) | 2026-12-02 | |
-| FIFO spec decisions + reference-model rules | Quân | Implemented in scoreboard v1.2; to be written into plan v1.3 (ISSUE-003, W-10) | 2026-12-02 | old plan `89ae1f3` §3.8 |
+| One FIFO plan of record: merge old §0, §3.7, §3.8, §4.5 (`89ae1f3`) into FIFO plan v1.3 (ISSUE-012) | Quân | Done 2026-12-03 (PR #11): FIFO plan v1.3 | 2026-12-03 | `uvm/doc/FIFO_VERIFICATION_PLAN.md` |
+| FIFO spec decisions + reference-model rules | Quân | Done 2026-12-03: FIFO plan v1.3 §1, §3.7 | 2026-12-03 | old plan `89ae1f3` §3.8 |
 | Assign Blue / Red owners | Team + advisor | Decided (DEC-017): Blue = Quân, Đức; Red = third person. Recruit and onboard Red (D-05, D-07) | 2026-12-04 | Scope §6.5 |
 | Advisor confirmation of DEC-003…DEC-013 | Team | Open | | §C1 |
 | Choose the method package (Q2 / Q1) from scope §16.6 | Quân + Đức | Proposed; decide in the G0 draft | 2026-12-05 (draft) | Scope §16.6 |
-| FIFO pre-registration G0 (coverage, rare-bins, detectors, knobs, π₀, N, B, reward, policy, SESOI and analysis plan) | Quân + Đức | Not started; draft `docs/prereg/fifo_g0_draft.md` planned | 2026-12-05 (draft start) | §H; protocol §4 |
+| FIFO pre-registration G0 (coverage, rare-bins, detectors, knobs, π₀, N, B, reward, policy, SESOI and analysis plan) | Quân + Đức | Draft written 2026-12-03: items 1, 2, 3, 9 ready; 4–7 pending decisions (Đức, advisor); 8 blocked (Red) | 2026-12-05 (review) | `docs/prereg/fifo_g0_draft.md` |
 | Completion criteria (definition of done, levels, stop and fallback rules); fix target venue, submission date and the "no Red by" date with the advisor | Quân + advisor | Defined 2026-11-26 in scope §17; dates and venue `[TBD]` | 2026-11-28 (send) | Scope §17 |
 | Verify the RL algorithm references added to lit review §4.8 before citing | Quân | Not started | before manuscript | Lit review §4.8 |
-| Literature reading queue (Dai et al. HOST 2025 first) | | In progress | | Lit review §10.2 |
+| Literature reading queue (Dai et al. HOST 2025 first) |  | Done 2026-12-03 except HOST 2025 full text and RL-TPG (library access needed) | 2026-12-03 | Lit review v0.4 §10.2, §12 |
 
 ### 1.3 RL loop and baselines
 
@@ -98,8 +99,8 @@
 | Reward v0.2: **R-1** count-based novelty, **R-2** rare-bin term, **R-3** detector term, **R-4** normalized components logged | Đức (proposed) | Not started (RL-01/02/03), after W-09 and W-10 | | Scope §16.2 |
 | Policy selection on pseudo-targets: UCB1, ε-greedy, **A-1** Thompson sampling, **A-2** discounted/sliding-window UCB; with **P-5** tuning-budget parity | Đức (proposed) | Not started (RL-04/05) | | Scope §16.3 |
 | **E-1** Separate RNG streams for agent and stimulus (common random numbers) | Đức (proposed) | Not started (RL-11) | | Scope §16.4 |
-| **P-4** Provenance columns (`git_commit`, `simulator_version`, `prereg_hash`, reward components) and one config source for N, B, seeds | Đức (proposed) | Not started (RL-08, RL-09) | | Protocol §11 |
-| **E-4** Measured cost per test and simulation speed; compute worksheet | Đức (proposed) | Not started (RL-09) | | Protocol §17 |
+| **P-4** Provenance columns (`git_commit`, `simulator_version`, `prereg_hash`, reward components) and one config source for N, B, seeds | Đức (proposed) | Done 2026-12-03 (PR #7, Đức) | 2026-12-03 | PR #7 |
+| **E-4** Measured cost per test and simulation speed; compute worksheet | Đức (proposed) | Measured 2026-12-03: ≈ 9,400 cycles/s, ≈ 4.9 ms/test at N = 40 | 2026-12-03 | Protocol §17 |
 | Design note M1/M2 and action space: **A-3** LinUCB, **A-4** factored per-knob bandit, **A-5** episodic MDP without reset | Đức (proposed) | Not started (RL-10/12) | G0 draft | Scope §16.3 |
 | Baselines **B2** (knob-space black-box optimizer) and **B3** (coverage-guided sequence fuzzer), tuned with the same budget (claim S2) | Unassigned | Not started (RL-13) | before G2 | Scope §10; protocol §8 |
 | **R-5** GB structural-progress extractor (Q1 mechanism) | Unassigned | Not started; Q1 only | after G2 | Scope §6.2, §16.2 |
@@ -475,13 +476,13 @@ Status: **accepted** = required by advisor or already agreed; **proposed** = awa
 |---|---|---|---|---|---|
 | ISSUE-001 | 2026-09-19 | Blocker | UVM | `fifo_if.sv`: `endclocking: mon_cb_cb` does not match block name `mon_cb`; compile error | Resolved (2026-10-26: `endclocking: mon_cb` in `2a4f920`) |
 | ISSUE-002 | 2026-09-19 | High | UVM | `fifo_if.sv`: `mon_cb` lacks `rst_n`, so the monitor/scoreboard cannot see reset; `rst_n` driven outside the clocking block (race risk) | Resolved (2026-10-26: `rst_n` in `mon_cb` and `drv_cb` in `2a4f920`) |
-| ISSUE-008 | 2026-10-26 | High | Assertion | `fifo_sva.sv` is not bound in `fifo_top.sv`, so no assertion runs; line 43 `error(` should be `$error(`; line 60 `full \|=> $stable(wr_ptr) \|\| !full` can pass vacuously (see ISSUE-004) | Resolved for `tb_top` (2026-11-16): `fifo_assertions.sv` bound via `bind sync_fifo`; `fifo_sva.sv` kept but superseded. `fifo_top` (RL) still unbound |
+| ISSUE-008 | 2026-10-26 | High | Assertion | `fifo_sva.sv` is not bound in `fifo_top.sv`, so no assertion runs; line 43 `error(` should be `$error(`; line 60 `full \|=> $stable(wr_ptr) \|\| !full` can pass vacuously (see ISSUE-004) | Resolved: SVA bound in `tb_top` (PR #2), RL flow uses `tb_top` (PR #4, 2026-11-27), `fifo_sva.sv` deleted (2026-12-03) |
 | ISSUE-009 | 2026-11-16 | Medium | Scoreboard | The handwritten scoreboard checks data only: no `full`/`empty` check, no `data_out` hold check, no leftover-item check (plan O1). RL CSV columns `det_sb_flag`/`det_sb_hold` are written as `NA` until these checks exist | Resolved 2026-11-25: PR #1 scoreboard model reused (1.2 flag, 1.4 hold checks); RL CSV `det_sb_flag`/`det_sb_hold` filled again. Leftover-item check still open (FIFO plan O1) |
 | ISSUE-010 | 2026-11-16 | High | Scoreboard | `fifo_scoreboard` gates reads on the DUT's sampled `empty` (`rd_en && !item.empty`) instead of its own occupancy. Old plan §3.8 requires the model never to trust DUT flags. A Trojan that corrupts `empty` can therefore steer the model | Resolved 2026-11-25: reads and writes accepted from the model's own occupancy |
-| ISSUE-011 | 2026-11-16 | High | Assertion | A02–A06 and A08–A10 in `fifo_assertions.sv` read internal signals (`count`, `wr_ptr`, `rd_ptr`). Scope §7 and old plan §0 count these as white-box (`DET-INT`, GB only). Only A01 and A07 are interface-only. Internal names may also differ in Trojan RTL | Open |
-| ISSUE-012 | 2026-11-16 | Medium | Protocol | Two different documents are labelled "FIFO plan v1.1": the study plan (`89ae1f3`, deleted from `main`: §0 role, §3.7 knobs, §3.8 scoreboard rules, §4.5 rare-bin register) and the executed handwritten plan (`uvm/doc/`). Scope §8, DEC-006 and ISSUE-003 cite sections that exist only in the old one | Open |
-| ISSUE-013 | 2026-11-16 | Medium | Protocol | Baseline π₀ changed: the new `fifo_seq_item` adds `c_valid_op` (80 % of cycles have `wr_en` or `rd_en`), so A0 and `fifo_test_random` no longer have the distribution used for the 2026-10-24 RB-01 runs. Those runs also used Questa 2024.1, the regression used 2021.2_1 | Open |
-| ISSUE-014 | 2026-11-16 | Medium | UVM | Two tops: `tb_top` (SVA bound, 1 ms watchdog, always dumps VCD) and `fifo_top` (no SVA, 100 ms watchdog, `+NODUMP`). RL and handwritten runs therefore use different detector sets | Open |
+| ISSUE-011 | 2026-11-16 | High | Assertion | A02–A06 and A08–A10 in `fifo_assertions.sv` read internal signals (`count`, `wr_ptr`, `rd_ptr`). Scope §7 and old plan §0 count these as white-box (`DET-INT`, GB only). Only A01 and A07 are interface-only. Internal names may also differ in Trojan RTL | Resolved 2026-12-03: assertions split into BB (A01, A07, A11–A14) and GB (A02–A06, A08–A10); RL CSV `det_sva_bb` / `det_sva_gb` (FIFO plan v1.3 §5) |
+| ISSUE-012 | 2026-11-16 | Medium | Protocol | Two different documents are labelled "FIFO plan v1.1": the study plan (`89ae1f3`, deleted from `main`: §0 role, §3.7 knobs, §3.8 scoreboard rules, §4.5 rare-bin register) and the executed handwritten plan (`uvm/doc/`). Scope §8, DEC-006 and ISSUE-003 cite sections that exist only in the old one | Resolved 2026-12-03: FIFO plan v1.3 (`uvm/doc/`) is the plan of record; old §0, §3.7, §3.8, §4.5 merged |
+| ISSUE-013 | 2026-11-16 | Medium | Protocol | Baseline π₀ changed: the new `fifo_seq_item` adds `c_valid_op` (80 % of cycles have `wr_en` or `rd_en`), so A0 and `fifo_test_random` no longer have the distribution used for the 2026-10-24 RB-01 runs. Those runs also used Questa 2024.1, the regression used 2021.2_1 | Partly resolved: provenance columns detect mixing (PR #7, 2026-12-03). Open: re-run RB-01 on one machine (RL-06); π₀ = current `fifo_test_random` distribution (G0 draft §2) |
+| ISSUE-014 | 2026-11-16 | Medium | UVM | Two tops: `tb_top` (SVA bound, 1 ms watchdog, always dumps VCD) and `fifo_top` (no SVA, 100 ms watchdog, `+NODUMP`). RL and handwritten runs therefore use different detector sets | Resolved 2026-11-27 (PR #4): single top `tb_top` with SVA for both flows |
 | ISSUE-003 | 2026-09-25 | High | Scoreboard | FIFO plan R5 says "process write before read"; wrong if the scoreboard does not gate by flags (empty + both enables → RTL writes only). Rule must gate by sampled `full`/`empty` | Fixed in FIFO plan v1.1 §3.8 |
 | ISSUE-004 | 2026-09-25 | Medium | Assertion | A04/A05 consequents `$stable(ptr) \|\| !flag` can pass vacuously when a read clears the flag; use `full \|=> $stable(wr_ptr)` and `empty \|=> $stable(rd_ptr)` | Fixed in FIFO plan v1.1 §5 |
 | ISSUE-007 | 2026-09-25 | Medium | Assertion | A01 `$rose(rst_n) \|=> (empty && !full)` fails falsely if a write occurs in the reset-release cycle; use `\|->` | Fixed in FIFO plan v1.1 §5 |
