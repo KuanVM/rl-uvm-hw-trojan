@@ -10,6 +10,7 @@
 
 | Date | Change |
 |---|---|
+| 2026-12-03 | Pointer to the overall tracklist `docs/05_project_tracklist.md`. |
 | 2026-11-26 | Completion criteria added (scope §17); §1.2 row added. |
 | 2026-11-26 | DUT selection DEC-018 (FIFO + RS232 + wb_conmax; BasicRSA backup). ISSUE-006 resolved on Linux. §0 DUTs, §1.4 multi-DUT roadmap added (old §1.4 → §1.5). |
 | 2026-11-26 | Four decisions taken by the team (DEC-014…DEC-017); docs v0.3.1 updated accordingly; §0 owners, §1.2 and §1.4 updated. |
@@ -43,6 +44,8 @@
 | Blue owner / Red owner | Quân (spec, handwritten suites, checkers), Minh Đức (knobs, agent, rewards) / third person `[name TBD]` (DEC-017) |
 
 ## 1. Current study status
+
+> **Overall tracklist (whole project, start to completion, owners and the problem each item solves): `docs/05_project_tracklist.md`.** This section stays the detailed weekly view.
 
 **As of 2026-11-25 (evening).** `main` @ `43cbc4f` (PR #3 merged: scoreboard v1.2). Scope, literature review and protocol v0.3 drafted, **not yet committed**. Task IDs: W-xx, D-xx, RL-xx = `notes/week_2026-11-25_plan.md`; P-/R-/A-/E-xx = scope §16; claims N, S1, S2, M, G, D, P, R = protocol §21. Owner "Đức (proposed)" = not yet agreed with Đức.
 
