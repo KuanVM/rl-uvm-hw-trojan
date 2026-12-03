@@ -1,5 +1,7 @@
 // =============================================================================
 // LỊCH SỬ THAY ĐỔI (mới nhất ở trên)
+// 2026-12-03: W-09: thêm cột det_sva_bb, det_sva_gb (số SỰ KIỆN lỗi SVA trong test,
+//             nhóm interface và nhóm nội bộ, từ fifo_sva_stats) sau det_sb_hold.
 // 2026-12-03: RL-08/RL-09 (P-4). Cột provenance trong mỗi dòng CSV:
 //             git_commit, simulator_version, prereg_hash (lấy từ plusarg do
 //             run_rl.do / Makefile truyền vào, NA nếu thiếu), policy_params
@@ -143,6 +145,7 @@ class fifo_rl_loop_test extends fifo_base_test;
              "detector_event", "rb01_hit", "rb01_first_cycle", "max_wfull_run",
              "resets_seen", "resets_injected", "replayed_bursts",
              "det_sb_data", "det_sb_flag", "det_sb_hold",
+             "det_sva_bb", "det_sva_gb",
              "cycles", "sim_time_ns", "exit_reason"};
     logger = new();
     if (!logger.open(csv_path, cols))
@@ -183,6 +186,7 @@ class fifo_rl_loop_test extends fifo_base_test;
     real          reward;
     time          t0, t1;
     int unsigned  sb_data0, sb_flag0, sb_hold0;
+    int unsigned  sva_bb0, sva_gb0;
     int unsigned  capped;
     bit           hit;
     string        vals[$];
@@ -194,6 +198,8 @@ class fifo_rl_loop_test extends fifo_base_test;
     sb_data0 = env.scb.failed_mismatch_count;
     sb_flag0 = env.scb.flag_mismatch_count;
     sb_hold0 = env.scb.hold_mismatch_count;
+    sva_bb0  = fifo_sva_stats::bb_events;
+    sva_gb0  = fifo_sva_stats::gb_events;
 
     rl_obs.start_test();
     t0  = $time;
@@ -246,6 +252,8 @@ class fifo_rl_loop_test extends fifo_base_test;
       $sformatf("%0d", env.scb.failed_mismatch_count - sb_data0),
       $sformatf("%0d", env.scb.flag_mismatch_count   - sb_flag0),
       $sformatf("%0d", env.scb.hold_mismatch_count   - sb_hold0),
+      $sformatf("%0d", fifo_sva_stats::bb_events     - sva_bb0),
+      $sformatf("%0d", fifo_sva_stats::gb_events     - sva_gb0),
       $sformatf("%0d", rl_obs.t_cycles),
       $sformatf("%0d", t1 - t0),          // timeunit của package = 1ns (-timescale 1ns/1ps)
       (stop_on_hit && hit) ? "stop_on_hit" : "ok"

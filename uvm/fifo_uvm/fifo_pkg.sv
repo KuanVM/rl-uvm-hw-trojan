@@ -6,6 +6,7 @@ package fifo_pkg;
   import uvm_pkg::*;
   `include "uvm_macros.svh"
 
+  `include "fifo_sva_stats.sv"     // counters shared with the bound assertion module
   `include "fifo_seq_item.sv"
   `include "fifo_knobs.sv"          // RL: knob vector (uvm_object)
   `include "fifo_sequence.sv"

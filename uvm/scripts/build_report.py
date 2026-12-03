@@ -143,13 +143,14 @@ L_COV = code(clean(block(cov, r"covergroup fifo_cg", r"endgroup")),
              "Listing 9. Functional coverage", "uvm/fifo_uvm/fifo_coverage.sv")
 
 
-def prop(name):
-    return clean(block(sva, rf"property {name};", rf"endproperty"))
+def prop(label):
+    # inline "LABEL: assert property (...) else report_fail(...);" (fifo_assertions v1.3)
+    return clean(block(sva, rf"^\s*{label}: assert property", r"\);\s*$"))
 
 
-L_SVA = code(prop("p_full_iff_depth") + [""] + prop("p_no_wr_when_full") + [""] +
-             prop("p_no_rd_when_empty") + [""] + prop("p_count_stable_on_rw"),
-             "Listing 10. Selected assertions (A02, A04, A05, A10)", "uvm/fifo_uvm/fifo_assertions.sv")
+L_SVA = code(prop("A02_FULL_IFF_DEPTH") + [""] + prop("A04_NO_WR_WHEN_FULL") + [""] +
+             prop("A05_NO_RD_WHEN_EMPTY") + [""] + prop("A13_DOUT_HOLD"),
+             "Listing 10. Selected assertions (GB: A02, A04, A05; BB: A13)", "uvm/fifo_uvm/fifo_assertions.sv")
 L_BIND = code(clean(block(top, r"bind sync_fifo", r"sva_inst")),
               "Listing 11. Assertions bound to the DUT", "uvm/fifo_uvm/tb_top.sv")
 

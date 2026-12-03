@@ -156,3 +156,81 @@ class fifo_test_random extends fifo_base_test;
   endtask : run_phase
 
 endclass : fifo_test_random
+
+// =============================================================================
+// Directed tests added 2026-12-03 (FIFO plan v1.3)
+// =============================================================================
+
+// T07: read when empty.
+class fifo_test_read_when_empty extends fifo_base_test;
+
+  `uvm_component_utils(fifo_test_read_when_empty)
+
+  function new(string name = "fifo_test_read_when_empty", uvm_component parent = null);
+    super.new(name, parent);
+  endfunction : new
+
+  virtual task run_phase(uvm_phase phase);
+    fifo_read_when_empty_sequence seq;
+    phase.raise_objection(this, "Starting fifo_read_when_empty_sequence");
+    phase.phase_done.set_drain_time(this, 50ns);
+    seq = fifo_read_when_empty_sequence::type_id::create("seq");
+    seq.start(env.agt.sqr);
+    phase.drop_objection(this, "Completed fifo_read_when_empty_sequence");
+  endtask : run_phase
+
+endclass : fifo_test_read_when_empty
+
+// O7: reset in the middle of traffic.
+class fifo_test_reset_midway extends fifo_base_test;
+
+  `uvm_component_utils(fifo_test_reset_midway)
+
+  function new(string name = "fifo_test_reset_midway", uvm_component parent = null);
+    super.new(name, parent);
+  endfunction : new
+
+  virtual task run_phase(uvm_phase phase);
+    fifo_reset_midway_sequence seq;
+    phase.raise_objection(this, "Starting fifo_reset_midway_sequence");
+    phase.phase_done.set_drain_time(this, 50ns);
+    seq = fifo_reset_midway_sequence::type_id::create("seq");
+    seq.start(env.agt.sqr);
+    phase.drop_objection(this, "Completed fifo_reset_midway_sequence");
+  endtask : run_phase
+
+endclass : fifo_test_reset_midway
+
+// Rare-bin reachability: every rare bin RB01-RB13 is hit (FIFO plan §4.5).
+class fifo_test_rarebin_reach extends fifo_base_test;
+
+  `uvm_component_utils(fifo_test_rarebin_reach)
+
+  function new(string name = "fifo_test_rarebin_reach", uvm_component parent = null);
+    super.new(name, parent);
+  endfunction : new
+
+  virtual task run_phase(uvm_phase phase);
+    fifo_rarebin_reach_sequence seq;
+    phase.raise_objection(this, "Starting fifo_rarebin_reach_sequence");
+    phase.phase_done.set_drain_time(this, 50ns);
+    seq = fifo_rarebin_reach_sequence::type_id::create("seq");
+    seq.start(env.agt.sqr);
+    phase.drop_objection(this, "Completed fifo_rarebin_reach_sequence");
+  endtask : run_phase
+
+  // Every rare bin must have been hit; otherwise the reachability claim fails.
+  virtual function void report_phase(uvm_phase phase);
+    string missing = "";
+    super.report_phase(phase);
+    for (int i = 1; i <= 13; i++) begin
+      string id = (i < 10) ? $sformatf("RB0%0d", i) : $sformatf("RB%0d", i);  // %02d pads with a space in Questa
+      if (!fifo_sva_stats::rb_hits.exists(id)) missing = {missing, " ", id};
+    end
+    if (missing != "")
+      `uvm_error(get_type_name(), {"Rare bins not reached:", missing})
+    else
+      `uvm_info(get_type_name(), "RAREBIN REACH: all 13 rare bins RB01-RB13 reached", UVM_LOW)
+  endfunction : report_phase
+
+endclass : fifo_test_rarebin_reach
