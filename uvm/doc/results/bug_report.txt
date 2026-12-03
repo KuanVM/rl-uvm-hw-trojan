@@ -1,21 +1,28 @@
-Bug injection report: sync_fifo (2026-11-25, seeds: 1 2 3 4 5)
-A run FAILS if UVM_ERROR/UVM_FATAL > 0, any '** Error' (SVA), or no scoreboard PASS.
+Bug injection report: sync_fifo (2026-12-03, seeds: 1 2 3 4 5)
+A run FAILS if UVM_ERROR/UVM_FATAL > 0 (scoreboard or SVA), any '** Error', or no scoreboard PASS.
+SVA checks are tagged [BB] (interface signals only) or [GB] (DUT internals).
 FIRST_ERR = earliest error time (ns) over the failing seeds.
 
 === BUG_FULL_EARLY ===
   TEST                         FAILED           FIRST_ERR  CHECKS FIRED
   fifo_test_reset              0/5 seeds                   
-  fifo_test_fill_drain         5/5 seeds        375 ns     A02_FULL_IFF_DEPTH SCB_DATA SCB_FLAG 
-  fifo_test_write_when_full    5/5 seeds        375 ns     A02_FULL_IFF_DEPTH SCB_DATA SCB_FLAG 
-  fifo_test_random             5/5 seeds        1385 ns    A02_FULL_IFF_DEPTH SCB_DATA SCB_FLAG 
+  fifo_test_fill_drain         5/5 seeds        375 ns     A02_FULL_IFF_DEPTH[GB] SCB_DATA SCB_FLAG 
+  fifo_test_write_when_full    5/5 seeds        375 ns     A02_FULL_IFF_DEPTH[GB] SCB_DATA SCB_FLAG 
+  fifo_test_read_when_empty    0/5 seeds                   
+  fifo_test_reset_midway       0/5 seeds                   
+  fifo_test_rarebin_reach      5/5 seeds        665 ns     A02_FULL_IFF_DEPTH[GB] SCB_DATA SCB_FLAG 
+  fifo_test_random             5/5 seeds        1385 ns    A02_FULL_IFF_DEPTH[GB] SCB_DATA SCB_FLAG 
   => DETECTED
 
 === BUG_WRITE_WHEN_FULL ===
   TEST                         FAILED           FIRST_ERR  CHECKS FIRED
   fifo_test_reset              0/5 seeds                   
   fifo_test_fill_drain         0/5 seeds                   
-  fifo_test_write_when_full    5/5 seeds        395 ns     A04_NO_WR_WHEN_FULL SCB_DATA 
-  fifo_test_random             5/5 seeds        1415 ns    A04_NO_WR_WHEN_FULL SCB_DATA 
+  fifo_test_write_when_full    5/5 seeds        395 ns     A04_NO_WR_WHEN_FULL[GB] SCB_DATA 
+  fifo_test_read_when_empty    0/5 seeds                   
+  fifo_test_reset_midway       0/5 seeds                   
+  fifo_test_rarebin_reach      5/5 seeds        685 ns     A04_NO_WR_WHEN_FULL[GB] SCB_DATA 
+  fifo_test_random             5/5 seeds        1415 ns    A04_NO_WR_WHEN_FULL[GB] SCB_DATA 
   => DETECTED
 
 === BUG_READ_WHEN_EMPTY ===
@@ -23,7 +30,10 @@ FIRST_ERR = earliest error time (ns) over the failing seeds.
   fifo_test_reset              0/5 seeds                   
   fifo_test_fill_drain         0/5 seeds                   
   fifo_test_write_when_full    0/5 seeds                   
-  fifo_test_random             3/5 seeds        75 ns      A05_NO_RD_WHEN_EMPTY SCB_DATA SCB_HOLD 
+  fifo_test_read_when_empty    5/5 seeds        75 ns      A05_NO_RD_WHEN_EMPTY[GB] A13_DOUT_HOLD[BB] SCB_DATA 
+  fifo_test_reset_midway       5/5 seeds        305 ns     A05_NO_RD_WHEN_EMPTY[GB] A13_DOUT_HOLD[BB] SCB_HOLD 
+  fifo_test_rarebin_reach      5/5 seeds        1135 ns    A05_NO_RD_WHEN_EMPTY[GB] A13_DOUT_HOLD[BB] SCB_DATA SCB_HOLD 
+  fifo_test_random             3/5 seeds        75 ns      A05_NO_RD_WHEN_EMPTY[GB] A13_DOUT_HOLD[BB] SCB_DATA SCB_HOLD 
   => DETECTED
 
 === BUG_COUNT_RW ===
@@ -31,7 +41,10 @@ FIRST_ERR = earliest error time (ns) over the failing seeds.
   fifo_test_reset              0/5 seeds                   
   fifo_test_fill_drain         0/5 seeds                   
   fifo_test_write_when_full    0/5 seeds                   
-  fifo_test_random             5/5 seeds        125 ns     A10_COUNT_STABLE_ON_RW SCB_DATA SCB_FLAG SCB_HOLD 
+  fifo_test_read_when_empty    0/5 seeds                   
+  fifo_test_reset_midway       0/5 seeds                   
+  fifo_test_rarebin_reach      5/5 seeds        725 ns     A10_COUNT_STABLE_ON_RW[GB] SCB_DATA SCB_FLAG 
+  fifo_test_random             5/5 seeds        125 ns     A10_COUNT_STABLE_ON_RW[GB] SCB_DATA SCB_FLAG SCB_HOLD 
   => DETECTED
 
 === BUG_DATA_BITFLIP ===
@@ -39,6 +52,9 @@ FIRST_ERR = earliest error time (ns) over the failing seeds.
   fifo_test_reset              0/5 seeds                   
   fifo_test_fill_drain         5/5 seeds        445 ns     SCB_DATA 
   fifo_test_write_when_full    5/5 seeds        475 ns     SCB_DATA 
+  fifo_test_read_when_empty    0/5 seeds                   
+  fifo_test_reset_midway       0/5 seeds                   
+  fifo_test_rarebin_reach      5/5 seeds        765 ns     SCB_DATA 
   fifo_test_random             5/5 seeds        205 ns     SCB_DATA 
   => DETECTED
 

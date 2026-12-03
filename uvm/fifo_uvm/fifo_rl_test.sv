@@ -1,5 +1,9 @@
 // =============================================================================
 // LỊCH SỬ THAY ĐỔI (mới nhất ở trên)
+// 2026-12-03: Gộp W-09 (PR #11) với RL-11: thứ tự cột CSV là ... det_sb_hold,
+//             det_sva_bb, det_sva_gb, agent_seed, stim_seed, stim_hash, cycles ...
+// 2026-12-03: W-09: thêm cột det_sva_bb, det_sva_gb (số SỰ KIỆN lỗi SVA trong test,
+//             nhóm interface và nhóm nội bộ, từ fifo_sva_stats) sau det_sb_hold.
 // 2026-12-03: RL-11 (E-1, common random numbers). Hai luồng số ngẫu nhiên
 //             tách nhau: agent (rl_bandit.seed_rng) và stimulus (mỗi test t
 //             một seed riêng stim_seed_t = mix(stim_seed, t), gán vào
@@ -163,6 +167,7 @@ class fifo_rl_loop_test extends fifo_base_test;
              "detector_event", "rb01_hit", "rb01_first_cycle", "max_wfull_run",
              "resets_seen", "resets_injected", "replayed_bursts",
              "det_sb_data", "det_sb_flag", "det_sb_hold",
+             "det_sva_bb", "det_sva_gb",
              "agent_seed", "stim_seed", "stim_hash",
              "cycles", "sim_time_ns", "exit_reason"};
     logger = new();
@@ -204,6 +209,7 @@ class fifo_rl_loop_test extends fifo_base_test;
     real          reward;
     time          t0, t1;
     int unsigned  sb_data0, sb_flag0, sb_hold0;
+    int unsigned  sva_bb0, sva_gb0;
     int unsigned  capped;
     bit           hit;
     string        vals[$];
@@ -215,6 +221,8 @@ class fifo_rl_loop_test extends fifo_base_test;
     sb_data0 = env.scb.failed_mismatch_count;
     sb_flag0 = env.scb.flag_mismatch_count;
     sb_hold0 = env.scb.hold_mismatch_count;
+    sva_bb0  = fifo_sva_stats::bb_events;
+    sva_gb0  = fifo_sva_stats::gb_events;
 
     rl_obs.start_test();
     t0  = $time;
@@ -269,6 +277,8 @@ class fifo_rl_loop_test extends fifo_base_test;
       $sformatf("%0d", env.scb.failed_mismatch_count - sb_data0),
       $sformatf("%0d", env.scb.flag_mismatch_count   - sb_flag0),
       $sformatf("%0d", env.scb.hold_mismatch_count   - sb_hold0),
+      $sformatf("%0d", fifo_sva_stats::bb_events     - sva_bb0),
+      $sformatf("%0d", fifo_sva_stats::gb_events     - sva_gb0),
       $sformatf("%0d", agent_seed),
       $sformatf("%0d", seq.stim_seed),
       $sformatf("%08h", seq.stim_hash),

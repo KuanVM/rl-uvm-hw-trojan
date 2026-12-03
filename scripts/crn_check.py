@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 # =============================================================================
 # LỊCH SỬ THAY ĐỔI (mới nhất ở trên)
+# 2026-12-03: So thêm det_sva_bb, det_sva_gb (cột mới của W-09, PR #11) trong
+#             các cột phản ứng của DUT; CSV cũ không có hai cột này vẫn đọc được.
 # 2026-12-03: Tạo mới (RL-11, E-1). Kiểm tra common random numbers: hai lần
 #             chạy (thường là hai policy cùng seed) mà ở cùng một test có cùng
 #             stim_seed và cùng tay (action_id) thì phải nhận cùng stimulus
@@ -27,7 +29,8 @@ from itertools import combinations
 # (new_coverage_bins, total_bins_hit phụ thuộc lịch sử các test trước nên không so.)
 DUT_COLS = ("cycles", "sim_time_ns", "rb01_hit", "detector_event", "max_wfull_run",
             "resets_seen", "resets_injected", "replayed_bursts",
-            "det_sb_data", "det_sb_flag", "det_sb_hold")
+            "det_sb_data", "det_sb_flag", "det_sb_hold",
+            "det_sva_bb", "det_sva_gb")
 
 
 def expand(args):

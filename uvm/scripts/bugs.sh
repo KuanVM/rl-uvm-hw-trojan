@@ -17,7 +17,7 @@ set -u
 cd "$(dirname "$0")/../fifo_uvm"
 
 BUGS="${BUGS:-BUG_FULL_EARLY BUG_WRITE_WHEN_FULL BUG_READ_WHEN_EMPTY BUG_COUNT_RW BUG_DATA_BITFLIP}"
-TESTS="${TESTS:-fifo_test_reset fifo_test_fill_drain fifo_test_write_when_full fifo_test_random}"
+TESTS="${TESTS:-fifo_test_reset fifo_test_fill_drain fifo_test_write_when_full fifo_test_read_when_empty fifo_test_reset_midway fifo_test_rarebin_reach fifo_test_random}"
 SEEDS="${SEEDS:-1 2 3 4 5}"
 OUT=out/bugs
 rm -rf "$OUT" && mkdir -p "$OUT"
@@ -30,7 +30,7 @@ run_failed() {   # $1 = log ; returns 0 if the run FAILED
 # Which checks fired: SVA assertion names + scoreboard error ids
 checks_fired() {
   local f=$1
-  grep -oE "Scope: [^ ]*sva_inst\.[A-Z0-9_]+" "$f" | sed 's/.*sva_inst\.//'
+  grep -oE "\[SVA_(BB|GB)\] [A-Z0-9_]+" "$f" | sed -E 's/\[SVA_(BB|GB)\] (.*)/\2[\1]/'
   grep -q  "FIFO_DATA_OUT_CHK\] FAIL" "$f"  && echo "SCB_DATA"
   grep -q  "FIFO_FLAG_CHK\] FAIL" "$f"      && echo "SCB_FLAG"
   grep -q  "FIFO_DOUT_HOLD_CHK\] FAIL" "$f" && echo "SCB_HOLD"
@@ -51,7 +51,8 @@ first_error_ns() {
 REPORT="$OUT/bug_report.txt"
 {
   echo "Bug injection report: sync_fifo ($(date +%F), seeds: $SEEDS)"
-  echo "A run FAILS if UVM_ERROR/UVM_FATAL > 0, any '** Error' (SVA), or no scoreboard PASS."
+  echo "A run FAILS if UVM_ERROR/UVM_FATAL > 0 (scoreboard or SVA), any '** Error', or no scoreboard PASS."
+  echo "SVA checks are tagged [BB] (interface signals only) or [GB] (DUT internals)."
   echo "FIRST_ERR = earliest error time (ns) over the failing seeds."
   echo
 } > "$REPORT"
