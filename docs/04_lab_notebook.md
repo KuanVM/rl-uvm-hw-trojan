@@ -10,6 +10,7 @@
 
 | Date | Change |
 |---|---|
+| 2026-12-03 | Reading queue worked through (lit review v0.4 §12); knowledge-exposure log §I entry. |
 | 2026-11-26 | Completion criteria added (scope §17); §1.2 row added. |
 | 2026-11-26 | DUT selection DEC-018 (FIFO + RS232 + wb_conmax; BasicRSA backup). ISSUE-006 resolved on Linux. §0 DUTs, §1.4 multi-DUT roadmap added (old §1.4 → §1.5). |
 | 2026-11-26 | Four decisions taken by the team (DEC-014…DEC-017); docs v0.3.1 updated accordingly; §0 owners, §1.2 and §1.4 updated. |
@@ -612,6 +613,7 @@ Required before any campaign on a Trojan:
 | Date | Blue member | Trojan / source | What was seen | Action (flag / exclude from test split) |
 |---|---|---|---|---|
 | 2026-09-25 | `[name]` | Krieg 2023 (AES-T800 trigger listing); DETERRENT; FuCE examples | Specific published trigger details | AES excluded anyway; flag any Trojan whose trigger was read |
+| 2026-12-03 | Quân (reading done with an assistant; Quân saw only the summary) | VGF (results table), Dai and Yavuz 2024 (results table), DTjRTL (insertion-location counts) | Benchmark IDs RS232-T600, RS232-T700, RS232-T900 with run times; the trigger **class** of RS232-T700 and RS232-T900 (input-dependent). No trigger conditions or payload logic read | Flag RS232-T600, RS232-T700, RS232-T900 in every result table (class-level exposure). RS232 stays selected (DEC-018) |
 
 ---
 
