@@ -209,3 +209,132 @@ class fifo_random_stress_sequence extends fifo_base_sequence;
   endtask : body
 
 endclass : fifo_random_stress_sequence
+
+// =============================================================================
+// Directed sequences added 2026-12-03 (FIFO plan v1.3): T07, mid-test reset
+// (O7) and rare-bin reachability (§4.5). Items are set directly, not
+// randomized, so each cycle is exactly as written.
+// =============================================================================
+
+// Base class with one-cycle helpers.
+class fifo_directed_sequence extends uvm_sequence #(fifo_seq_item);
+
+  `uvm_object_utils(fifo_directed_sequence)
+
+  function new(string name = "fifo_directed_sequence");
+    super.new(name);
+  endfunction : new
+
+  // One clock: write and/or read, or a 1-cycle synchronous reset (rst = 1).
+  protected task op(bit wr, bit rd, bit [7:0] d = 8'h00, bit rst = 1'b0);
+    fifo_seq_item it = fifo_seq_item::type_id::create("it");
+    start_item(it);
+    it.rst_req = rst;
+    it.wr_en   = rst ? 1'b0 : wr;
+    it.rd_en   = rst ? 1'b0 : rd;
+    it.data_in = d;
+    finish_item(it);
+  endtask : op
+
+  protected task idle(int unsigned n);
+    repeat (n) op(1'b0, 1'b0);
+  endtask : idle
+
+  // n writes with data first, first+1, ... (or constant data if inc = 0)
+  protected task writes(int unsigned n, bit [7:0] first = 8'h00, bit inc = 1'b1);
+    for (int unsigned i = 0; i < n; i++) op(1'b1, 1'b0, inc ? first + i[7:0] : first);
+  endtask : writes
+
+  protected task reads(int unsigned n);
+    repeat (n) op(1'b0, 1'b1);
+  endtask : reads
+
+  protected task reset_cycles(int unsigned n);
+    repeat (n) op(1'b0, 1'b0, 8'h00, 1'b1);
+  endtask : reset_cycles
+
+endclass : fifo_directed_sequence
+
+// T07: reads on an empty FIFO are ignored and data_out keeps its reset value;
+// then one write and one read show the FIFO still works.
+class fifo_read_when_empty_sequence extends fifo_directed_sequence;
+
+  `uvm_object_utils(fifo_read_when_empty_sequence)
+
+  function new(string name = "fifo_read_when_empty_sequence");
+    super.new(name);
+  endfunction : new
+
+  virtual task body();
+    `uvm_info(get_type_name(), "T07: 3 reads on an empty FIFO, then write 0xA5 and read it back", UVM_MEDIUM)
+    reads(3);
+    idle(1);
+    op(1'b1, 1'b0, 8'hA5);
+    idle(1);
+    reads(1);
+    idle(2);
+  endtask : body
+
+endclass : fifo_read_when_empty_sequence
+
+// O7: reset in the middle of traffic. After the reset the FIFO must be empty
+// and must return only data written after the reset.
+class fifo_reset_midway_sequence extends fifo_directed_sequence;
+
+  `uvm_object_utils(fifo_reset_midway_sequence)
+
+  function new(string name = "fifo_reset_midway_sequence");
+    super.new(name);
+  endfunction : new
+
+  virtual task body();
+    `uvm_info(get_type_name(), "O7: write 10, read 3, reset 2 cycles, write 3, read 3", UVM_MEDIUM)
+    writes(10, 8'h10);
+    reads(3);
+    op(1'b1, 1'b1, 8'h1A);        // simultaneous read and write just before the reset
+    reset_cycles(2);
+    idle(1);
+    writes(3, 8'hC0);
+    reads(3);
+    reads(1);                     // read on empty after the reset: ignored
+    idle(2);
+  endtask : body
+
+endclass : fifo_reset_midway_sequence
+
+// Rare-bin reachability (FIFO plan §4.5): one directed sequence that reaches
+// every rare bin RB01-RB13 from the specification, so that each bin may enter
+// the rare-bin denominator (scope 01 §8). Occupancy (occ) is tracked in the
+// comments.
+class fifo_rarebin_reach_sequence extends fifo_directed_sequence;
+
+  `uvm_object_utils(fifo_rarebin_reach_sequence)
+
+  function new(string name = "fifo_rarebin_reach_sequence");
+    super.new(name);
+  endfunction : new
+
+  virtual task body();
+    `uvm_info(get_type_name(), "Reaching rare bins RB01-RB13", UVM_MEDIUM)
+    idle(16);                                  // occ 0
+    writes(8, 8'h3C, 1'b0);                    // RB13 (16 idle, 8 writes), RB10 (same data); occ 8
+    op(1'b1, 1'b0, 8'h00); op(1'b1, 1'b0, 8'hFF);
+    op(1'b1, 1'b0, 8'h00); op(1'b1, 1'b0, 8'hFF); // RB11; occ 12
+    reset_cycles(1);                           // RB09 (reset while partially full); occ 0
+    writes(32, 8'h00);                         // RB06 (empty -> full in 32 cycles); occ 32
+    writes(3, 8'hEE, 1'b0);                    // RB01 (3 writes while full, ignored); occ 32
+    op(1'b1, 1'b1, 8'hEE);                     // RB03 (only the read accepted); occ 31
+    for (int i = 0; i < 8; i++)
+      op(1'b1, 1'b1, 8'h40 + i[7:0]);          // RB12 (8 accepted R/W at occ 31); occ 31
+    op(1'b1, 1'b0, 8'h50);                     // occ 32
+    reads(32);                                 // RB05 (full -> empty in 32 cycles); occ 0
+    reads(3);                                  // RB02 (3 reads while empty); occ 0
+    op(1'b1, 1'b1, 8'h60);                     // RB04 (only the write accepted); occ 1
+    for (int i = 0; i < 100; i++)
+      op(1'b1, 1'b1, i[7:0]);                  // RB07 (>= 128 accepted writes since reset); occ 1
+    writes(31, 8'h80);                         // occ 32
+    reset_cycles(1);                           // RB08 (reset while full); occ 0
+    idle(3);
+  endtask : body
+
+endclass : fifo_rarebin_reach_sequence
