@@ -1,7 +1,7 @@
 # Tracklist tổng thể: RL-UVM Hardware Trojan
 
 > **Mục đích:** theo dõi toàn bộ dự án từ đầu tới khi được coi là hoàn thành (scope §17), gồm cả việc đã xong.
-> **Cập nhật lần cuối:** 2026-12-03, `main` @ `e567f06`.
+> **Cập nhật lần cuối:** 2026-12-03 (tối), `main` @ `e567f06`; PR #10, #11, #12 đang chờ merge.
 > **Quan hệ với tài liệu khác:** lab notebook §1 là tracklist chi tiết theo tuần; file này là bản tổng thể. Mỗi hạng mục ghi rõ nó giải quyết vấn đề gì, dẫn chiếu tới đúng mục trong `docs/`.
 
 ## Cách đọc
@@ -30,16 +30,16 @@
 |---|---:|---:|---:|---:|---:|---:|
 | Giai đoạn 0. Định hướng nghiên cứu và tài liệu nền (09/2026) | 5 | 4 | 0 | 1 | 0 | 0 |
 | Giai đoạn 1. Hạ tầng FIFO: RTL, testbench, vòng lặp RL (10–12/2026) | 12 | 12 | 0 | 0 | 0 | 0 |
-| Giai đoạn 2. Phương pháp đánh giá và các quyết định (11–12/2026) | 13 | 6 | 1 | 5 | 1 | 0 |
-| Giai đoạn 3. Hoàn thiện FIFO tới G0 | 21 | 0 | 1 | 20 | 0 | 4 |
+| Giai đoạn 2. Phương pháp đánh giá và các quyết định (11–12/2026) | 13 | 9 | 1 | 2 | 1 | 0 |
+| Giai đoạn 3. Hoàn thiện FIFO tới G0 | 21 | 9 | 4 | 8 | 0 | 0 |
 | Giai đoạn 4. Mở rộng lên 3 DUT (chương 2) | 8 | 0 | 0 | 6 | 2 | 0 |
 | Giai đoạn 5. Bộ Trojan (việc của Red, sau G0) | 6 | 0 | 1 | 0 | 5 | 0 |
 | Giai đoạn 6. Pilot G2 và sẵn sàng G3 | 4 | 0 | 0 | 0 | 4 | 0 |
 | Giai đoạn 7. Campaign chính | 6 | 0 | 0 | 0 | 6 | 0 |
 | Giai đoạn 8. Phân tích, kiểm toán, công bố | 8 | 0 | 1 | 0 | 7 | 0 |
-| **Tổng** | **83** | **22** | **4** | **32** | **25** | **4** |
+| **Tổng** | **83** | **34** | **7** | **17** | **25** | **0** |
 
-**Đang ở đâu:** xong giai đoạn 1 (hạ tầng FIFO) và khoảng một nửa giai đoạn 2 (phương pháp đánh giá; còn chờ thầy duyệt và Đức nhận việc). Việc chính hiện tại là giai đoạn 3 (hoàn thiện FIFO tới G0). Giai đoạn 5 trở đi bị chặn cho tới khi có G0 và có người làm Red. Hạng mục "chỉ khi cần" (4.9) không tính.
+**Đang ở đâu:** xong giai đoạn 1; giai đoạn 2 gần xong (còn gửi thư cho thầy, chờ thầy duyệt, Đức nhận việc, học phần 5–7). Phần của Quân ở giai đoạn 3 đã xong, chỉ còn các việc chung với Đức và bản nháp G0 chờ quyết định. G0 chưa đóng băng được vì còn chờ Đức (knob, reward), thầy (ngưỡng, N/B) và Red (chia dev/test). Hạng mục "chỉ khi cần" (4.9) không tính.
 
 ---
 
@@ -80,39 +80,39 @@
 | 2.4 | Tiêu chí hoàn thành dự án | Quân | ✅ | 2026-11-26 | Định nghĩa "xong" và luật dừng/dự phòng (`01` §17) | `01` §17 |
 | 2.5 | Báo Đức đọc tài liệu mới và nhận việc | Quân | ✅ | 2026-11-26 | Đức biết các quyết định và việc đề xuất (`04` §1.3) | Comment PR #5 |
 | 2.6 | Đức xác nhận nhận việc nào trong danh sách đề xuất | Đức | ⬜ | Chưa trả lời | Phân công rõ ràng (`04` §1.3) | |
-| 2.7 | Gửi thầy: DEC-014…018, ngưỡng đánh giá, tiêu chí hoàn thành; hỏi hội nghị/tạp chí, hạn nộp, hạn tìm Red | Quân | ⬜ (chưa ghi nhận đã gửi) | 2026-11-28 | Thầy phải duyệt trước G0 (`03` §2, §13; `01` §15, §17) | |
+| 2.7 | Gửi thầy: DEC-014…018, ngưỡng đánh giá, tiêu chí hoàn thành; hỏi hội nghị/tạp chí, hạn nộp, hạn tìm Red | Quân | 🔄 (đã có bản nháp thư, chưa gửi) | 2026-11-28 | Thầy phải duyệt trước G0 (`03` §2, §13; `01` §15, §17) | `notes/thu_gui_thay_2026-12.md` |
 | 2.8 | Thầy xác nhận DEC-014…018, ngưỡng đánh giá, hội nghị/tạp chí và các hạn | Thầy | ⛔ chờ 2.7 | | Các ngưỡng và hạn trong `01` §17 còn `[TBD]` | |
 | 2.9 | Học: `00_doc_truoc_tien.md` phần 1–4 và Tự kiểm tra 1–10 | Quân | ✅ | 2026-11-25 | Đủ kiến thức để ra quyết định (notes) | notes |
 | 2.10 | Học: phần 5–7, `rl_study_guide.md` Module 1–4, Sutton & Barto chương 2, `03` §12.1, §13, §21–22 | Quân | ⬜ (chưa ghi nhận) | 2026-11-28 | Hiểu cách đánh giá để viết bài (`03` §13, §21) | |
-| 2.11 | Đọc Dai et al., HOST 2025 và hàng đợi tài liệu | Quân | 🔄 | Trước G0 | Rủi ro trùng đóng góp lớn nhất (`02` §6.2, §10.2) | |
-| 2.12 | Xác minh tài liệu tham khảo thuật toán RL (`02` §4.8) | Quân | ⬜ | Trước khi viết bài | Được thêm từ trí nhớ, chưa đọc nguồn (`02` §4.8) | |
-| 2.13 | Cập nhật docs theo PR #4 và #7: FIFO plan §3.3 (`fifo_top`), đóng ISSUE-008/014, P-1/P-4; `03` §11 (`wall_time_s` theo lần chạy, `policy_params`); lệnh mẫu `RL_*` | Quân | ⬜ | 2026-12-05 | Tài liệu khớp code (`03` §11; `04` §D1) | |
+| 2.11 | Đọc Dai et al., HOST 2025 và hàng đợi tài liệu | Quân | ✅ (trừ bản đầy đủ HOST 2025 và RL-TPG: cần thư viện) | 2026-12-03 | Rủi ro trùng đóng góp lớn nhất (`02` §6.2, §10.2) | PR #10; `02` §10.2, §12 |
+| 2.12 | Xác minh tài liệu tham khảo thuật toán RL (`02` §4.8) | Quân | ✅ | 2026-12-03 | Được thêm từ trí nhớ, chưa đọc nguồn (`02` §4.8) | PR #10; `02` §4.8 |
+| 2.13 | Cập nhật docs theo PR #4 và #7: FIFO plan §3.3 (`fifo_top`), đóng ISSUE-008/014, P-1/P-4; `03` §11 (`wall_time_s` theo lần chạy, `policy_params`); lệnh mẫu `RL_*` | Quân | ✅ | 2026-12-03 | Tài liệu khớp code (`03` §11; `04` §D1) | PR #11 (FIFO plan), PR #12 (`03` §11) |
 
 ## Giai đoạn 3. Hoàn thiện FIFO tới G0
 
 | ID | Hạng mục | Phụ trách | Trạng thái | Ngày xong / hạn | Giải quyết vấn đề gì (căn cứ trong docs) | Bằng chứng |
 |---|---|---|---|---|---|---|
-| 3.1 | Tách SVA thành nhóm interface (BB) và nhóm nội bộ (GB) | Quân | ⚠️ ⬜ | 2026-12-01 | Setting black-box chỉ được dùng detector trên interface (`01` §6.1, §7, §16.1 P-2; `03` §13.4; `04` ISSUE-011, O9) | |
-| 3.2 | Dùng `$sampled()` trong thông báo SVA | Quân | ⬜ | 2026-12-05 | Thông báo lỗi in sai giá trị (review PR #4) | |
-| 3.3 | Test viết tay T07 `read_when_empty` | Quân | ⚠️ ⬜ | 2026-12-01 | `BUG_READ_WHEN_EMPTY` chỉ bị bắt 3/5 seed (FIFO plan §9.3, O3) | |
-| 3.4 | Cột `det_sva` trong CSV, đếm theo sự kiện, tách `det_sva_bb` / `det_sva_gb` | Đức (đề xuất) + Quân | ⚠️ ⬜ | 2026-12-02 | Thành phần D của reward; A02 báo 2.150 lần so với 27 của scoreboard sẽ thổi phồng chỉ số (`01` §9.3, §16.2 R-3; `04` ISSUE-011; FIFO plan O2) | Review PR #4 |
-| 3.5 | Xoá `fifo_sva.sv` | Quân | ⬜ | 2026-12-05 | File chết sau PR #4 (`04` ISSUE-008) | |
-| 3.6 | Phần tử còn lại cuối test làm test FAIL | Quân | ⬜ | Trước G0 | Scoreboard không được bỏ sót mất dữ liệu (FIFO plan §9.4 O1) | |
-| 3.7 | Coverage chiếm chỗ và chuyển trạng thái (O4); waiver `default:` (O5); DEPTH thứ hai (O6); test reset giữa chừng (O7) | Quân | ⬜ | Trước G0 | Mô hình coverage đầy đủ (`01` §8; FIFO plan §9.4) | |
-| 3.8 | FIFO plan v1.3: gộp §0, §3.7, §3.8, §4.5 (rare-bin register) từ plan cũ | Quân | ⚠️ ⬜ | 2026-12-02 | Rare-bin register là artifact G0 số 2 và đang không có trên `main` (`03` §4; `01` §8; `04` ISSUE-012) | |
-| 3.9 | Design note cô lập oracle (P-3) | Quân | ⬜ | 2026-12-04 | Chứng minh được tính non-oracular (`01` §6.4, §16.1 P-3; `03` §15) | |
+| 3.1 | Tách SVA thành nhóm interface (BB) và nhóm nội bộ (GB) | Quân | ✅ | 2026-12-03 | Setting black-box chỉ được dùng detector trên interface (`01` §6.1, §7, §16.1 P-2; `03` §13.4; `04` ISSUE-011, O9) | PR #11; FIFO plan v1.3 §5 |
+| 3.2 | Dùng `$sampled()` trong thông báo SVA | Quân | ✅ | 2026-12-03 | Thông báo lỗi in sai giá trị (review PR #4) | PR #11 |
+| 3.3 | Test viết tay T07 `read_when_empty` | Quân | ✅ (bug bắt được 5/5 seed) | 2026-12-03 | `BUG_READ_WHEN_EMPTY` chỉ bị bắt 3/5 seed (FIFO plan §9.3, O3) | PR #11; FIFO plan §9.3 |
+| 3.4 | Cột `det_sva` trong CSV, đếm theo sự kiện, tách `det_sva_bb` / `det_sva_gb` | Đức (đề xuất) + Quân | ✅ (chờ Đức xem phần CSV) | 2026-12-03 | Thành phần D của reward; A02 báo 2.150 lần so với 27 của scoreboard sẽ thổi phồng chỉ số (`01` §9.3, §16.2 R-3; `04` ISSUE-011; FIFO plan O2) | PR #11 |
+| 3.5 | Xoá `fifo_sva.sv` | Quân | ✅ | 2026-12-03 | File chết sau PR #4 (`04` ISSUE-008) | PR #11 |
+| 3.6 | Phần tử còn lại cuối test làm test FAIL | Quân | ✅ (đóng theo thiết kế: check 1.2 bắt lệch chiếm chỗ mỗi chu kỳ) | 2026-12-03 | Scoreboard không được bỏ sót mất dữ liệu (FIFO plan §9.4 O1) | FIFO plan §3.7, §9.4 |
+| 3.7 | Coverage chiếm chỗ và chuyển trạng thái (O4); waiver `default:` (O5); DEPTH thứ hai (O6); test reset giữa chừng (O7) | Quân | ✅ | 2026-12-03 | Mô hình coverage đầy đủ (`01` §8; FIFO plan §9.4) | PR #11; FIFO plan §9.4 |
+| 3.8 | FIFO plan v1.3: gộp §0, §3.7, §3.8, §4.5 (rare-bin register) từ plan cũ | Quân | ✅ | 2026-12-03 | Rare-bin register là artifact G0 số 2 và đang không có trên `main` (`03` §4; `01` §8; `04` ISSUE-012) | PR #11; FIFO plan v1.3 §0, §3.6, §3.7, §4.5 |
+| 3.9 | Design note cô lập oracle (P-3) | Quân | ✅ (design note; cài đặt cùng Red) | 2026-12-03 | Chứng minh được tính non-oracular (`01` §6.4, §16.1 P-3; `03` §15) | PR #12; G0 draft §3 |
 | 3.10 | Chạy lại ma trận RB-01 trên Linux 2021.2, thống kê theo seed; loại lần chạy không `ok` | Đức (đề xuất) | ⬜ | 2026-12-04 | Kết quả 24/10 không còn so sánh được (`04` ISSUE-013; `03` §13.5) | |
-| 3.11 | Chọn flow chạy campaign (`run_rl.do` có vopt, hoặc thêm cột `flow`) | Quân + Đức | ⬜ | Trước G0 | Chi phí nạp khác nhau giữa hai flow sẽ trộn số đo E-4 (`03` §17; review PR #7) | |
+| 3.11 | Chọn flow chạy campaign (`run_rl.do` có vopt, hoặc thêm cột `flow`) | Quân + Đức | 🔄 (đề xuất: `run_rl.do`; chờ Đức) | Trước G0 | Chi phí nạp khác nhau giữa hai flow sẽ trộn số đo E-4 (`03` §17; review PR #7) | PR #12; G0 draft §4 |
 | 3.12 | Thông báo UVM dùng ASCII/tiếng Anh | Đức | ⬜ | | Thông báo tiếng Việt vỡ font trong log Questa (review PR #7) | |
 | 3.13 | Reward v0.2: novelty, rare-bin, detector, chuẩn hoá | Đức (đề xuất) | ⬜ | Sau 3.4, 3.8 | Reward nhị phân quá thưa (`04` §A 2026-10-24; `01` §9.3, §16.2 R-1…R-4) | |
 | 3.14 | Chọn policy trên mục tiêu giả: UCB1, ε-greedy, Thompson, discounted UCB; cùng ngân sách tuning | Đức (đề xuất) | ⬜ | Sau 3.13 | UCB1 c = 1 gần như xoay vòng (`04` §A 2026-10-24; `01` §16.3 A-1, A-2, §16.1 P-5) | |
 | 3.15 | Tách RNG của agent và stimulus | Đức (đề xuất) | ⬜ | | Tăng power cho so sánh ghép cặp (`01` §16.4 E-1) | |
-| 3.16 | Điền compute worksheet (tốc độ, chi phí mỗi test, tổng CPU-giờ) | Đức + Quân | 🔄 (đã có số đo ≈ 9.400 chu kỳ/giây) | Trước G0 | Chốt N, B và số seed dựa trên chi phí thật (`03` §17; `01` §16.4 E-4) | PR #7 |
+| 3.16 | Điền compute worksheet (tốc độ, chi phí mỗi test, tổng CPU-giờ) | Đức + Quân | 🔄 (FIFO đã đo; RS232, wb_conmax đo sau) | Trước G0 | Chốt N, B và số seed dựa trên chi phí thật (`03` §17; `01` §16.4 E-4) | PR #12; `03` §17 |
 | 3.17 | Design note M1/M2 và action space | Đức (đề xuất) | ⬜ | Bản nháp G0 | Protocol đặt M1 là contextual bandit nhưng code là bandit không ngữ cảnh (`03` §8; `01` §16.3 A-3…A-5) | |
 | 3.18 | Baseline B2 (tối ưu hộp đen trên knob) và B3 (fuzzer chuỗi giao dịch) | **Chưa có người** | ⬜ | Trước G2 | Không có thì không chứng minh được claim S2 "RL là công cụ đúng" (`01` §10, §17.4; `03` §8, §21) | |
-| 3.19 | Chọn gói phương pháp Q2/Q1 | Quân + Đức | ⬜ | Bản nháp G0 | `01` §16.6 | |
+| 3.19 | Chọn gói phương pháp Q2/Q1 | Quân + Đức | 🔄 (đề xuất gói Q2; chờ Đức, thầy) | Bản nháp G0 | `01` §16.6 | PR #12; G0 draft §5 |
 | 3.20 | Tìm và hướng dẫn người làm Red | Quân | ⬜ | 2026-12-04 | Không có Red thì không được chọn hay sinh Trojan (`01` §6.5, §17.5; `04` DEC-017) | |
-| 3.21 | G0 cho FIFO: đóng băng spec, coverage, rare-bin, detector, bộ test viết tay, knob, π₀, N, B, reward, kế hoạch phân tích; tag, hash, thầy ký | Quân + Đức + Thầy | ⬜ | Bản nháp từ 2026-12-05 | Chống rò rỉ oracle; điều kiện trước mọi việc liên quan Trojan (`01` §6.5, §13 G0; `03` §4; `04` §H) | |
+| 3.21 | G0 cho FIFO: đóng băng spec, coverage, rare-bin, detector, bộ test viết tay, knob, π₀, N, B, reward, kế hoạch phân tích; tag, hash, thầy ký | Quân + Đức + Thầy | 🔄 (bản nháp: mục 1, 2, 3, 9 sẵn sàng; 4–7 chờ quyết định; 8 chờ Red) | Bản nháp từ 2026-12-05 | Chống rò rỉ oracle; điều kiện trước mọi việc liên quan Trojan (`01` §6.5, §13 G0; `03` §4; `04` §H) | PR #12; `docs/prereg/fifo_g0_draft.md` |
 
 ## Giai đoạn 4. Mở rộng lên 3 DUT (chương 2)
 
@@ -137,7 +137,7 @@
 | 5.3 | Chia dev/test và niêm phong seed | Red | ⛔ | | Chống rò rỉ qua tuning (`01` §9.4; `03` §5.3; `04` DEC-012) | |
 | 5.4 | Kiểm chứng detector: bắn trên Trojan, im lặng trên DUT sạch | Red + Blue | ⛔ | | Detector hợp lệ (`01` §7; `04` §E) | |
 | 5.5 | Hiệu chuẩn độ hiếm cho từng Trojan | Red | ⛔ | | Độ hiếm thực nghiệm p (`01` §5.3; `03` §6) | |
-| 5.6 | Ghi knowledge-exposure log | Quân, Đức | 🔄 | Liên tục | Blue phải khai mọi chi tiết Trojan đã đọc (`01` §6.5; `04` §I) | `04` §I |
+| 5.6 | Ghi knowledge-exposure log | Quân, Đức | 🔄 | Liên tục | Blue phải khai mọi chi tiết Trojan đã đọc (`01` §6.5; `04` §I) | `04` §I (thêm mục 2026-12-03) |
 
 ## Giai đoạn 6. Pilot G2 và sẵn sàng G3
 
