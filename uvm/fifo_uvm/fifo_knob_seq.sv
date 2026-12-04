@@ -1,5 +1,12 @@
 // =============================================================================
 // LỊCH SỬ THAY ĐỔI (mới nhất ở trên)
+// 2026-12-03: RL-11 (E-1). Khi use_stim_seed = 1, body() đặt RNG của thread
+//             sequence bằng stim_seed trước mọi lần rút ngẫu nhiên, và item A0
+//             (gen_legacy) được srandom từ luồng đó. Stimulus của một test chỉ
+//             còn phụ thuộc (stim_seed, preset knob), không phụ thuộc agent đã
+//             rút bao nhiêu số. Thêm stim_hash: băm FNV-1a 32 bit của mọi item
+//             gửi cho driver (rst, wr, rd, data), để kiểm tra hai lần chạy có
+//             nhận cùng stimulus hay không (scripts/crn_check.py).
 // 2026-10-13: Tạo mới. fifo_knob_seq sinh N giao dịch theo một fifo_knobs:
 //             burst theo k_mix/k_burst, nghỉ theo k_gap, dữ liệu theo k_data,
 //             reset ngẫu nhiên theo k_reset, replay burst cũ theo k_replay;
@@ -31,7 +38,12 @@ class fifo_knob_seq extends uvm_sequence #(fifo_seq_item);
   int unsigned replay_depth       = 8;  // số burst gần nhất được giữ để replay
   int unsigned hist_depth         = 32; // số giá trị ghi gần nhất cho DATA_REUSE
 
+  // luồng stimulus riêng (RL-11): test gán trước start()
+  bit          use_stim_seed = 0;
+  int unsigned stim_seed     = 0;
+
   // thống kê để logger ghi
+  bit [31:0]   stim_hash;               // FNV-1a của mọi item đã gửi
   int unsigned n_sent;
   int unsigned n_reset_injected;
   int unsigned n_replayed_bursts;
@@ -50,6 +62,12 @@ class fifo_knob_seq extends uvm_sequence #(fifo_seq_item);
     if (knobs == null)
       `uvm_fatal("KNOBSEQ", "knobs chưa được gán trước khi start()")
 
+    // Đặt RNG của thread này TRƯỚC mọi lần rút ngẫu nhiên trong test
+    if (use_stim_seed) begin
+      process p = process::self();
+      p.srandom(int'(stim_seed));
+    end
+    stim_hash = 32'h811C_9DC5;          // FNV-1a offset basis
     n_sent = 0; n_reset_injected = 0; n_replayed_bursts = 0;
     wr_hist.delete(); replay_buf.delete();
 
@@ -68,8 +86,12 @@ class fifo_knob_seq extends uvm_sequence #(fifo_seq_item);
     while (n_sent < knobs.num_txn) begin
       it = fifo_seq_item::type_id::create("it");
       start_item(it);
+      // RNG của item lấy từ luồng stimulus (UVM tự reseed item theo tên trong
+      // start_item, nên phải đặt lại sau start_item)
+      if (use_stim_seed) it.srandom($urandom);
       if (!it.randomize()) `uvm_fatal("RAND", "Randomization failed!")
       it.rst_req = 1'b0;
+      hash_item(it);
       finish_item(it);
       n_sent++;
     end
@@ -159,6 +181,15 @@ class fifo_knob_seq extends uvm_sequence #(fifo_seq_item);
     it.wr_en   = rst ? 1'b0 : wr;
     it.rd_en   = rst ? 1'b0 : rd;
     it.data_in = d;
+    hash_item(it);
     finish_item(it);
   endtask
+
+  // FNV-1a 32 bit trên 2 byte mỗi item: {rst, wr, rd} và data
+  protected function void hash_item(fifo_seq_item it);
+    bit [7:0] b[2];
+    b[0] = {5'b0, it.rst_req, it.wr_en, it.rd_en};
+    b[1] = it.data_in;
+    foreach (b[i]) stim_hash = (stim_hash ^ {24'b0, b[i]}) * 32'h0100_0193;
+  endfunction
 endclass : fifo_knob_seq
