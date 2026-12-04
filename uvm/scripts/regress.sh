@@ -6,7 +6,8 @@
 #
 # A run PASSES only if ALL of these hold in its log:
 #   - UVM_ERROR = 0 and UVM_FATAL = 0
-#   - no Questa "** Error" line   (SVA failures use $error, which UVM does not count)
+#   - no Questa "** Error" line   (simulator errors; SVA failures are UVM_ERRORs
+#     with id SVA_BB / SVA_GB since 2026-12-03)
 #   - the scoreboard printed "SCOREBOARD CHECK PASSED"
 #
 # Outputs (in uvm/fifo_uvm/out/regress/):
@@ -18,9 +19,13 @@
 set -u
 cd "$(dirname "$0")/../fifo_uvm"
 
-TESTS="${TESTS:-fifo_test_reset fifo_test_fill_drain fifo_test_write_when_full fifo_test_random}"
+TESTS="${TESTS:-fifo_test_reset fifo_test_fill_drain fifo_test_write_when_full fifo_test_read_when_empty fifo_test_reset_midway fifo_test_rarebin_reach fifo_test_random}"
 SEEDS="${SEEDS:-1 2 3 4 5}"
 LIB=work_reg
+# O5: the default branch of the count case is unreachable (all four values of the
+# 2-bit selector are listed), so it is excluded from line and branch coverage.
+DEFLINE=$(grep -n 'default: count' ../../rtl/sync_fifo.sv | cut -d: -f1)
+EXCLUDE="coverage exclude -srcfile ../../rtl/sync_fifo.sv -linerange $DEFLINE -code bs -comment {unreachable default: all four selector values are listed}"
 OUT=out/regress
 
 rm -rf "$LIB" "$OUT" && mkdir -p "$OUT"
@@ -49,7 +54,7 @@ for t in $TESTS; do
   for s in $SEEDS; do
     tag="${t}_s${s}"
     vsim -c -lib "$LIB" tb_top -coverage -sv_seed "$s" +UVM_TESTNAME="$t" \
-         -do "coverage save -onexit $OUT/$tag.ucdb; run -all; quit -f" \
+         -do "$EXCLUDE; coverage save -onexit $OUT/$tag.ucdb; run -all; quit -f" \
          > "$OUT/$tag.log" 2>&1
     res=$(check_log "$OUT/$tag.log")
     [ "$res" = "PASS" ] && pass=$((pass+1)) || fail=$((fail+1))
