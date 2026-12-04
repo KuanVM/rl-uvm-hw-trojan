@@ -1,24 +1,28 @@
 // =============================================================================
-// LỊCH SỬ THAY ĐỔI (mới nhất ở trên)
-// 2026-12-03: RL-11 (E-1). Agent có luồng số ngẫu nhiên riêng: seed_rng(s)
-//             tạo trạng thái RNG riêng; select_arm() và configure() (xáo thứ tự
-//             khởi động) chạy trên trạng thái đó rồi trả lại trạng thái RNG của
-//             thread gọi. Nhờ vậy số lần agent rút ngẫu nhiên không còn làm
-//             lệch stimulus của test sau. Không gọi seed_rng thì dùng RNG của
-//             thread gọi như trước.
-// 2026-10-13: Tạo mới. Bandit K tay viết thuần SystemVerilog (không DPI/Python):
-//             chính sách FIXED (B0), RANDOM (B1), UCB1, EPSILON-GREEDY (dự phòng).
-//             Tie-break ngẫu nhiên, vòng khởi động chơi mỗi tay 1 lần theo thứ
-//             tự xáo trộn. Không phụ thuộc FIFO: dùng lại được cho DUT khác và
-//             cho bandit tách theo từng núm (mỗi núm một instance).
+// CHANGE LOG (newest first)
+// 2026-12-04: Comments and messages translated to English. No change in
+//             behaviour.
+// 2026-12-03: RL-11 (E-1). The agent has its own random number stream:
+//             seed_rng(s) creates a separate RNG state; select_arm() and
+//             configure() (shuffle of the start-up order) run on that state and
+//             then restore the RNG state of the calling thread. So the number
+//             of draws made by the agent no longer shifts the stimulus of later
+//             tests. Without seed_rng the calling thread's RNG is used as
+//             before.
+// 2026-10-13: Created. K-armed bandit in pure SystemVerilog (no DPI/Python):
+//             policies FIXED (B0), RANDOM (B1), UCB1, EPSILON-GREEDY (backup).
+//             Random tie-break; a start-up round plays every arm once in a
+//             shuffled order. Independent of the FIFO: reusable for other DUTs
+//             and for per-knob bandits (one instance per knob).
 // =============================================================================
 //
-// UCB1 (Auer et al., 2002): chọn a = argmax  mean(a) + c * sqrt(2 ln t / n(a)),
-// với c = 1 là công thức gốc. Reward phải nằm trong [0, 1].
-// Số ngẫu nhiên: sau seed_rng(s), mọi lần rút (tie-break, ε, POL_RANDOM, xáo
-// thứ tự khởi động) lấy từ luồng riêng của agent, xác định hoàn toàn bởi s.
-// RNG của thread gọi không bị đổi, nên stimulus sinh sau đó không phụ thuộc vào
-// số lần agent đã rút (common random numbers, scope §16.4 E-1).
+// UCB1 (Auer et al., 2002): choose a = argmax  mean(a) + c * sqrt(2 ln t / n(a)),
+// with c = 1 being the original formula. Rewards must lie in [0, 1].
+// Random numbers: after seed_rng(s), every draw (tie-break, epsilon,
+// POL_RANDOM, start-up shuffle) comes from the agent's own stream, fully
+// determined by s. The calling thread's RNG is not changed, so stimulus
+// generated afterwards does not depend on how many draws the agent made
+// (common random numbers, scope §16.4 E-1).
 
 typedef enum int {POL_FIXED, POL_RANDOM, POL_UCB1, POL_EGREEDY} rl_policy_e;
 
@@ -27,16 +31,16 @@ class rl_bandit extends uvm_object;
 
   rl_policy_e  policy    = POL_UCB1;
   int unsigned num_arms  = 1;
-  int unsigned fixed_arm = 0;      // dùng cho POL_FIXED
-  real         ucb_c     = 1.0;    // hệ số khám phá UCB1
-  real         epsilon   = 0.1;    // xác suất khám phá của ε-greedy
+  int unsigned fixed_arm = 0;      // used by POL_FIXED
+  real         ucb_c     = 1.0;    // UCB1 exploration coefficient
+  real         epsilon   = 0.1;    // exploration probability of epsilon-greedy
 
   int unsigned pulls[];
   real         sum_r[];
-  int unsigned t_total;            // tổng số lần update
-  protected int unsigned init_order[$];  // vòng khởi động UCB1 / ε-greedy
+  int unsigned t_total;            // total number of updates
+  protected int unsigned init_order[$];  // start-up round of UCB1 / epsilon-greedy
 
-  // luồng RNG riêng của agent (rỗng = dùng RNG của thread gọi)
+  // the agent's own RNG stream (empty = use the calling thread's RNG)
   protected string rng_state  = "";
   protected string rng_caller = "";
 
@@ -44,7 +48,7 @@ class rl_bandit extends uvm_object;
     super.new(name);
   endfunction
 
-  // Tạo luồng RNG riêng cho agent từ seed s. Gọi trước configure().
+  // Create the agent's own RNG stream from seed s. Call before configure().
   function void seed_rng(int unsigned s);
     process p = process::self();
     string  saved = p.get_randstate();
@@ -53,7 +57,7 @@ class rl_bandit extends uvm_object;
     p.set_randstate(saved);
   endfunction
 
-  // Chuyển thread gọi sang luồng RNG của agent / trả lại luồng của thread gọi
+  // Switch the calling thread to the agent's RNG stream / give the caller's stream back
   protected function void rng_enter();
     process p;
     if (rng_state == "") return;
@@ -70,9 +74,9 @@ class rl_bandit extends uvm_object;
     p.set_randstate(rng_caller);
   endfunction
 
-  // Gọi trong run_phase (để RNG ổn định theo seed); gọi seed_rng() trước
+  // Call in run_phase (so the RNG is stable per seed); call seed_rng() first
   function void configure(rl_policy_e p, int unsigned k);
-    if (k == 0) `uvm_fatal("BANDIT", "num_arms phải > 0")
+    if (k == 0) `uvm_fatal("BANDIT", "num_arms must be > 0")
     policy   = p;
     num_arms = k;
     pulls    = new[k];
@@ -93,7 +97,7 @@ class rl_bandit extends uvm_object;
       "ucb1"          : return POL_UCB1;
       "egreedy", "eps": return POL_EGREEDY;
       default: begin
-        `uvm_fatal("BANDIT", {"RL_POLICY không hợp lệ: ", s, " (fixed|random|ucb1|egreedy)"})
+        `uvm_fatal("BANDIT", {"Invalid RL_POLICY: ", s, " (fixed|random|ucb1|egreedy)"})
         return POL_UCB1;
       end
     endcase
@@ -122,7 +126,7 @@ class rl_bandit extends uvm_object;
       POL_FIXED : return fixed_arm;
       POL_RANDOM: return $urandom_range(num_arms-1, 0);
       default: begin
-        // khởi động: chơi mỗi tay 1 lần (thứ tự đã xáo)
+        // start-up: play every arm once (shuffled order)
         while (init_order.size() > 0) begin
           int unsigned a;
           a = init_order.pop_front();
@@ -138,7 +142,7 @@ class rl_bandit extends uvm_object;
     endcase
   endfunction
 
-  // use_ucb = 1: argmax chỉ số UCB; 0: argmax trung bình. Hoà -> chọn ngẫu nhiên.
+  // use_ucb = 1: argmax of the UCB index; 0: argmax of the mean. Ties -> random choice.
   protected function int unsigned argmax(bit use_ucb);
     int unsigned ties[$];
     real best;
@@ -156,7 +160,7 @@ class rl_bandit extends uvm_object;
   endfunction
 
   function void update(int unsigned arm, real reward);
-    if (arm >= num_arms) `uvm_fatal("BANDIT", $sformatf("arm %0d ngoài khoảng", arm))
+    if (arm >= num_arms) `uvm_fatal("BANDIT", $sformatf("arm %0d out of range", arm))
     pulls[arm]++;
     sum_r[arm] += reward;
     t_total++;
