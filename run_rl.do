@@ -1,51 +1,58 @@
 # =============================================================================
-# LỊCH SỬ THAY ĐỔI (mới nhất ở trên)
+# CHANGE LOG (newest first)
+# 2026-12-04: Comments and printed messages translated to English. No change
+#             in behaviour, file names or CSV columns.
 # 2026-12-03: RL-08/RL-09 (P-4, E-4).
-#             - Đọc mặc định từ config/rl.cfg (nguồn cấu hình duy nhất, Makefile
-#               gốc đọc cùng file). Tên biến đổi sang RL_*; tên cũ POLICIES,
-#               SEEDS, TESTS, TXN, REWARD, WATCHDOG_NS, OUTDIR vẫn nhận.
-#             - Truyền provenance vào mỗi dòng CSV: +RL_RUN_ID (duy nhất, có
-#               thời điểm chạy), +RL_GIT_COMMIT (thêm "-dirty" nếu rtl/ uvm/
-#               scripts/ config/ run_rl.do Makefile có thay đổi chưa commit),
-#               +RL_SIM_VERSION (questa-<phiên bản>-<hệ điều hành>),
+#             - Defaults are read from config/rl.cfg (the single configuration
+#               source; the root Makefile reads the same file). Variables are
+#               renamed RL_*; the old names POLICIES, SEEDS, TESTS, TXN,
+#               REWARD, WATCHDOG_NS, OUTDIR are still accepted.
+#             - Provenance is passed into every CSV row: +RL_RUN_ID (unique,
+#               includes the run time), +RL_GIT_COMMIT ("-dirty" appended if
+#               rtl/ uvm/ scripts/ config/ run_rl.do Makefile have uncommitted
+#               changes), +RL_SIM_VERSION (questa-<version>-<os>),
 #               +RL_PREREG_HASH, +RL_DUT_ID, +RL_UCB_C, +RL_EPS, +RL_FIXED_ARM.
-#             - Ghi <RL_DIR>/runs.csv: một dòng mỗi lần chạy, có thời gian thực
-#               nạp thiết kế (load_wall_s) và chạy (run_wall_s), trạng thái
-#               (ok / fatal / no_summary) để đếm riêng lỗi hạ tầng.
-#             - RL_DIR, RL_RTL, RL_DEFINES cấu hình được: chạy thử hoặc chạy DUT
-#               có lỗi không cần sửa file này, và không ghi đè results/rl.
-# 2026-11-25: Dùng top chung tb_top (có bind SVA fifo_assertions) thay cho
-#             fifo_top (W-06, ISSUE-014): biên dịch thêm fifo_assertions.sv,
-#             vopt work.tb_top -o tb_top_opt. Thêm biến WATCHDOG_NS (mặc định
-#             100000000 ns = 100 ms) truyền vào +WATCHDOG_NS, vì tb_top mặc định
-#             chỉ 1 ms. Lỗi SVA ($error) hiện là dòng "** Error" trong log;
-#             CSV chưa có cột đếm (để W-09).
-# 2026-10-24: Tạo mới. Thay cho "make rl" / "make rl_sweep" trên Windows:
-#             biên dịch + vopt MỘT lần, rồi chạy fifo_rl_loop_test cho mọi
-#             policy x seed; mỗi lần chạy ghi CSV + log vào results/rl/.
+#             - Writes <RL_DIR>/runs.csv: one row per run, with wall-clock time
+#               to load the design (load_wall_s) and to run (run_wall_s), and a
+#               status (ok / fatal / no_summary) so infrastructure failures are
+#               counted separately.
+#             - RL_DIR, RL_RTL, RL_DEFINES are configurable: a trial run or a
+#               run on a DUT with an injected bug needs no edit of this file and
+#               does not overwrite results/rl.
+# 2026-11-25: Use the shared top tb_top (binds the SVA in fifo_assertions)
+#             instead of fifo_top (W-06, ISSUE-014): also compile
+#             fifo_assertions.sv, vopt work.tb_top -o tb_top_opt. Add
+#             WATCHDOG_NS (default 100000000 ns = 100 ms) passed as
+#             +WATCHDOG_NS, because tb_top defaults to 1 ms only. SVA failures
+#             ($error) appear as "** Error" lines in the log; the CSV had no
+#             count column yet (left to W-09).
+# 2026-10-24: Created. Replaces "make rl" / "make rl_sweep" on Windows:
+#             compile + vopt ONCE, then run fifo_rl_loop_test for every
+#             policy x seed; each run writes a CSV + log into results/rl/.
 # =============================================================================
 #
-# Chạy từ THƯ MỤC GỐC của repo, chế độ batch. Mặc định lấy từ config/rl.cfg.
-#   Mặc định (fixed, random, ucb1  x  seed 1..10, B=200 test, N=40 txn):
+# Run from the REPO ROOT, in batch mode. Defaults come from config/rl.cfg.
+#   Defaults (fixed, random, ucb1  x  seeds 1..10, B=200 tests, N=40 txn):
 #     vsim -c -do run_rl.do
-#   Chạy thử 1 lần, ghi ra thư mục riêng (không đè results/rl):
+#   One trial run, written to its own folder (does not overwrite results/rl):
 #     vsim -c -do "set RL_POLICIES ucb1; set RL_SEEDS 1; set RL_TESTS 20; set RL_DIR results/smoke; do run_rl.do"
-#   DUT có lỗi bơm vào:
+#   DUT with an injected bug:
 #     vsim -c -do "set RL_RTL rtl/sync_fifo.sv; set RL_DEFINES BUG_FULL_EARLY; set RL_DIR results/rl_bug; do run_rl.do"
-#   Đổi tham số:
+#   Other parameters:
 #     vsim -c -do "set RL_POLICIES {random ucb1}; set RL_SEEDS {1 2 3}; set RL_TESTS 500; set RL_REWARD graded; do run_rl.do"
-# Kết quả: <RL_DIR>/rl_<policy>_<reward>_s<seed>.csv và .log, <RL_DIR>/runs.csv
-# Tổng hợp: python scripts/rl_summary.py <RL_DIR>
+# Output: <RL_DIR>/rl_<policy>_<reward>_s<seed>.csv and .log, <RL_DIR>/runs.csv
+# Summary: python scripts/rl_summary.py <RL_DIR>
+# CRN check (same seed, same arm -> same stimulus): python scripts/crn_check.py <RL_DIR>
 
-# --- tên biến cũ (trước 2026-12-03) vẫn dùng được ---
+# --- old variable names (before 2026-12-03) still work ---
 foreach {old new} {POLICIES RL_POLICIES SEEDS RL_SEEDS TESTS RL_TESTS TXN RL_TXN
                    REWARD RL_REWARD WATCHDOG_NS RL_WATCHDOG_NS OUTDIR RL_DIR} {
   if {[info exists $old] && ![info exists $new]} {set $new [set $old]}
 }
 
-# --- mặc định từ config/rl.cfg; biến đã "set" trước "do run_rl.do" được giữ ---
+# --- defaults from config/rl.cfg; variables "set" before "do run_rl.do" are kept ---
 proc rl_read_cfg {path} {
-  if {[catch {open $path r} f]} {error "Không mở được $path: $f"}
+  if {[catch {open $path r} f]} {error "Cannot open $path: $f"}
   fconfigure $f -encoding utf-8
   while {[gets $f line] >= 0} {
     if {[regexp {^\s*([A-Za-z_][A-Za-z0-9_]*)\s*\?=(.*)$} $line -> k v]} {
@@ -60,7 +67,7 @@ rl_read_cfg config/rl.cfg
 # --- provenance ---
 proc rl_git_commit {} {
   if {[catch {exec -ignorestderr git rev-parse --short=12 HEAD} c]} {
-    echo "CẢNH BÁO: không gọi được git (git có trong PATH không?); git_commit = NA"
+    echo "WARNING: cannot run git (is git in PATH?); git_commit = NA"
     return NA
   }
   set dirty ""
@@ -78,7 +85,7 @@ proc rl_sim_version {} {
   else {set os [string tolower $tcl_platform(os)]}
   return "questa-$ver-$os"
 }
-# "Đạt" nếu log có báo cáo UVM với UVM_FATAL = 0
+# "ok" if the log has a UVM report summary with UVM_FATAL = 0
 proc rl_run_status {logpath} {
   if {[catch {open $logpath r} f]} {return no_log}
   set txt [read $f]
@@ -96,7 +103,7 @@ set STAMP       [clock format [clock seconds] -format %Y%m%d-%H%M%S]
 echo "RL config: policies={$RL_POLICIES} seeds={$RL_SEEDS} B=$RL_TESTS N=$RL_TXN reward=$RL_REWARD c=$RL_UCB_C eps=$RL_EPS dut=$DUT_ID dir=$RL_DIR"
 echo "Provenance: git=$GIT_COMMIT sim=$SIM_VERSION prereg=$RL_PREREG_HASH"
 
-# --- biên dịch + tối ưu một lần (không +acc: không cần xem sóng, chạy nhanh hơn) ---
+# --- compile + optimise once (no +acc: no waveform needed, runs faster) ---
 set DEFS {}
 foreach d $RL_DEFINES {lappend DEFS +define+$d}
 if {[file exists work]} {file delete -force work}
@@ -118,7 +125,7 @@ if {![file exists $RUNS_CSV]} {
   close $f
 }
 
-# --- vòng lặp policy x seed ---
+# --- loop over policy x seed ---
 foreach p $RL_POLICIES {
   foreach s $RL_SEEDS {
     set tag    rl_${p}_${RL_REWARD}_s${s}
@@ -146,9 +153,9 @@ foreach p $RL_POLICIES {
                         [format %.3f [expr {($t2 - $t1) / 1000.0}]] \
                         $status $RL_DIR/$tag.csv] ,]
     close $f
-    if {$status ne "ok"} {echo "CẢNH BÁO: $run_id kết thúc với trạng thái $status"}
+    if {$status ne "ok"} {echo "WARNING: $run_id ended with status $status"}
   }
 }
 
-echo "===== XONG. Tổng hợp: python scripts/rl_summary.py $RL_DIR ====="
+echo "===== DONE. Summary: python scripts/rl_summary.py $RL_DIR ====="
 if {[batch_mode]} {quit -f}

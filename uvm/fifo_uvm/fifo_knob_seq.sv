@@ -1,24 +1,28 @@
 // =============================================================================
-// LỊCH SỬ THAY ĐỔI (mới nhất ở trên)
-// 2026-12-03: RL-11 (E-1). Khi use_stim_seed = 1, body() đặt RNG của thread
-//             sequence bằng stim_seed trước mọi lần rút ngẫu nhiên, và item A0
-//             (gen_legacy) được srandom từ luồng đó. Stimulus của một test chỉ
-//             còn phụ thuộc (stim_seed, preset knob), không phụ thuộc agent đã
-//             rút bao nhiêu số. Thêm stim_hash: băm FNV-1a 32 bit của mọi item
-//             gửi cho driver (rst, wr, rd, data), để kiểm tra hai lần chạy có
-//             nhận cùng stimulus hay không (scripts/crn_check.py).
-// 2026-10-13: Tạo mới. fifo_knob_seq sinh N giao dịch theo một fifo_knobs:
-//             burst theo k_mix/k_burst, nghỉ theo k_gap, dữ liệu theo k_data,
-//             reset ngẫu nhiên theo k_reset, replay burst cũ theo k_replay;
-//             reset đầu test và 2 chu kỳ idle cuối test (không tính vào N).
+// CHANGE LOG (newest first)
+// 2026-12-04: Comments and messages translated to English. No change in
+//             behaviour or in the random sequence.
+// 2026-12-03: RL-11 (E-1). When use_stim_seed = 1, body() seeds the RNG of the
+//             sequence thread with stim_seed before any random draw, and item
+//             A0 (gen_legacy) is srandom'ed from that stream. The stimulus of a
+//             test now depends only on (stim_seed, knob preset), not on how many
+//             numbers the agent has drawn. Add stim_hash: 32-bit FNV-1a hash of
+//             every item sent to the driver (rst, wr, rd, data), used to check
+//             whether two runs received the same stimulus
+//             (scripts/crn_check.py).
+// 2026-10-13: Created. fifo_knob_seq generates N transactions from one
+//             fifo_knobs: bursts by k_mix/k_burst, gaps by k_gap, data by
+//             k_data, random resets by k_reset, replay of old bursts by
+//             k_replay; reset at test start and 2 idle cycles at test end (not
+//             counted in N).
 // =============================================================================
 //
-// Quy ước đếm: mỗi item gửi cho driver = 1 chu kỳ = 1 "giao dịch".
-//   - Reset đầu test (start_reset_cycles item) và idle cuối test (tail_idle)
-//     KHÔNG tính vào N.
-//   - Chu kỳ nghỉ (gap) và reset chèn ngẫu nhiên (k_reset) CÓ tính vào N.
-// Lịch sử dữ liệu (k_data = REUSE) và bộ đệm replay chỉ sống trong một test
-// (test sau bắt đầu sạch vì DUT cũng được reset).
+// Counting rule: every item sent to the driver = 1 cycle = 1 "transaction".
+//   - The reset at test start (start_reset_cycles items) and the idle at test
+//     end (tail_idle) are NOT counted in N.
+//   - Gap cycles and randomly injected resets (k_reset) ARE counted in N.
+// The data history (k_data = REUSE) and the replay buffer live within one test
+// only (the next test starts clean because the DUT is reset too).
 
 class fifo_burst_rec;
   bit       wr[$];
@@ -29,26 +33,26 @@ endclass
 class fifo_knob_seq extends uvm_sequence #(fifo_seq_item);
   `uvm_object_utils(fifo_knob_seq)
 
-  fifo_knobs knobs;                     // bắt buộc gán trước start()
+  fifo_knobs knobs;                     // must be set before start()
 
-  // tham số phụ (cố định, không phải knob của agent)
+  // secondary parameters (fixed, not knobs of the agent)
   int unsigned start_reset_cycles = 2;
-  int unsigned tail_idle          = 2;  // để driver không giữ wr/rd của item cuối
-  int unsigned replay_pct         = 25; // xác suất replay ở mỗi ranh giới burst khi REPLAY_ON
-  int unsigned replay_depth       = 8;  // số burst gần nhất được giữ để replay
-  int unsigned hist_depth         = 32; // số giá trị ghi gần nhất cho DATA_REUSE
+  int unsigned tail_idle          = 2;  // so the driver does not hold wr/rd of the last item
+  int unsigned replay_pct         = 25; // replay probability at each burst boundary when REPLAY_ON
+  int unsigned replay_depth       = 8;  // number of recent bursts kept for replay
+  int unsigned hist_depth         = 32; // number of recent written values kept for DATA_REUSE
 
-  // luồng stimulus riêng (RL-11): test gán trước start()
+  // separate stimulus stream (RL-11): set by the test before start()
   bit          use_stim_seed = 0;
   int unsigned stim_seed     = 0;
 
-  // thống kê để logger ghi
-  bit [31:0]   stim_hash;               // FNV-1a của mọi item đã gửi
+  // statistics for the logger
+  bit [31:0]   stim_hash;               // FNV-1a of every item sent
   int unsigned n_sent;
   int unsigned n_reset_injected;
   int unsigned n_replayed_bursts;
 
-  // trạng thái nội bộ
+  // internal state
   protected bit [7:0]      wr_hist[$];
   protected fifo_burst_rec replay_buf[$];
   protected bit [7:0]      corner_vals[10] = '{8'h00, 8'hFF, 8'h01, 8'h02, 8'h04,
@@ -60,9 +64,9 @@ class fifo_knob_seq extends uvm_sequence #(fifo_seq_item);
 
   virtual task body();
     if (knobs == null)
-      `uvm_fatal("KNOBSEQ", "knobs chưa được gán trước khi start()")
+      `uvm_fatal("KNOBSEQ", "knobs not set before start()")
 
-    // Đặt RNG của thread này TRƯỚC mọi lần rút ngẫu nhiên trong test
+    // Seed this thread's RNG BEFORE any random draw in the test
     if (use_stim_seed) begin
       process p = process::self();
       p.srandom(int'(stim_seed));
@@ -80,14 +84,14 @@ class fifo_knob_seq extends uvm_sequence #(fifo_seq_item);
     repeat (tail_idle) send_raw(1'b0, 1'b0, 1'b0, 8'h00);
   endtask
 
-  // A0: đúng phân phối cũ (ràng buộc mặc định của fifo_seq_item)
+  // A0: exactly the old distribution (default constraints of fifo_seq_item)
   protected virtual task gen_legacy();
     fifo_seq_item it;
     while (n_sent < knobs.num_txn) begin
       it = fifo_seq_item::type_id::create("it");
       start_item(it);
-      // RNG của item lấy từ luồng stimulus (UVM tự reseed item theo tên trong
-      // start_item, nên phải đặt lại sau start_item)
+      // The item's RNG comes from the stimulus stream (UVM reseeds the item by
+      // name inside start_item, so it must be set again after start_item)
       if (use_stim_seed) it.srandom($urandom);
       if (!it.randomize()) `uvm_fatal("RAND", "Randomization failed!")
       it.rst_req = 1'b0;
@@ -110,7 +114,7 @@ class fifo_knob_seq extends uvm_sequence #(fifo_seq_item);
     rep_val = $urandom_range(255, 0);
 
     while (n_sent < knobs.num_txn) begin
-      // ---- burst: replay một burst cũ, hoặc sinh burst mới ----
+      // ---- burst: replay an old burst, or generate a new one ----
       if (knobs.k_replay == REPLAY_ON && replay_buf.size() > 0 &&
           $urandom_range(99, 0) < replay_pct) begin
         rec = replay_buf[$urandom_range(replay_buf.size()-1, 0)];
@@ -138,7 +142,7 @@ class fifo_knob_seq extends uvm_sequence #(fifo_seq_item);
         if (replay_buf.size() > replay_depth) void'(replay_buf.pop_front());
       end
 
-      // ---- gap: chu kỳ nghỉ giữa các burst ----
+      // ---- gap: idle cycles between bursts ----
       gap = $urandom_range(g_hi, g_lo);
       for (int i = 0; i < gap && n_sent < knobs.num_txn; i++)
         send_txn(1'b0, 1'b0, gen_data(rep_val));
@@ -157,7 +161,7 @@ class fifo_knob_seq extends uvm_sequence #(fifo_seq_item);
     endcase
   endfunction
 
-  // Một giao dịch tính vào N; có thể bị thay bằng reset theo k_reset
+  // One transaction counted in N; may be replaced by a reset according to k_reset
   protected virtual task send_txn(bit wr, bit rd, bit [7:0] d);
     if (knobs.reset_per_100k() > 0 &&
         $urandom_range(99999, 0) < knobs.reset_per_100k()) begin
@@ -173,7 +177,7 @@ class fifo_knob_seq extends uvm_sequence #(fifo_seq_item);
     n_sent++;
   endtask
 
-  // Gửi đúng một item (1 chu kỳ) cho driver
+  // Send exactly one item (1 cycle) to the driver
   protected virtual task send_raw(bit rst, bit wr, bit rd, bit [7:0] d);
     fifo_seq_item it = fifo_seq_item::type_id::create("it");
     start_item(it);
@@ -185,7 +189,7 @@ class fifo_knob_seq extends uvm_sequence #(fifo_seq_item);
     finish_item(it);
   endtask
 
-  // FNV-1a 32 bit trên 2 byte mỗi item: {rst, wr, rd} và data
+  // 32-bit FNV-1a over 2 bytes per item: {rst, wr, rd} and data
   protected function void hash_item(fifo_seq_item it);
     bit [7:0] b[2];
     b[0] = {5'b0, it.rst_req, it.wr_en, it.rd_en};

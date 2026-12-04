@@ -1,28 +1,31 @@
 // =============================================================================
-// LỊCH SỬ THAY ĐỔI (mới nhất ở trên)
-// 2026-11-16: Bỏ qua mẫu trước lần đầu rst_n = 1 (monitor mới lấy mẫu từ t=0).
-// 2026-10-13: Tạo mới. Subscriber theo dõi từng test cho vòng lặp RL:
-//             mô hình chiếm chỗ theo spec, 45 bin spec-derived (đếm bin mới
-//             theo test), bộ phát hiện RB-01 (>=3 chu kỳ liên tiếp wr_en=1 khi
-//             FIFO đầy), số chu kỳ, số reset.
+// CHANGE LOG (newest first)
+// 2026-12-04: Comments translated to English. No change in behaviour.
+// 2026-11-16: Ignore samples before the first rst_n = 1 (the new monitor
+//             samples from t=0).
+// 2026-10-13: Created. Subscriber that tracks each test for the RL loop:
+//             spec-based occupancy model, 45 spec-derived bins (new bins
+//             counted per test), RB-01 detector (>=3 consecutive cycles with
+//             wr_en=1 while the FIFO is full), cycle count, reset count.
 // =============================================================================
 //
-// Chống rò rỉ oracle: mọi thứ ở đây chỉ dựa trên SPEC của FIFO (độ sâu 32,
-// ghi bị chặn khi đầy, đọc bị chặn khi rỗng, reset đồng bộ xoá FIFO).
-// Độ chiếm chỗ lấy từ mô hình tham chiếu riêng (giống scoreboard), KHÔNG đọc
-// cờ full/empty hay tín hiệu nội bộ của DUT — để detector không phụ thuộc vào
-// một DUT có thể đã bị cài Trojan.
+// Oracle-leak guard: everything here is based only on the FIFO SPEC (depth 32,
+// writes blocked when full, reads blocked when empty, synchronous reset clears
+// the FIFO). Occupancy comes from a separate reference model (like the
+// scoreboard); it does NOT read the DUT's full/empty flags or internal signals,
+// so the detector does not depend on a DUT that may contain a Trojan.
 //
-// RB-01 (mục tiêu giả để kiểm tra vòng lặp, KHÔNG phải kết quả nghiên cứu):
-//   "≥3 lần ghi liên tiếp khi FIFO đầy" = có RB01_LEN mẫu LIÊN TIẾP (chu kỳ
-//   liền nhau) mà wr_en=1 và occ==DEPTH. Một chu kỳ khác (kể cả idle) làm đứt
-//   chuỗi. Mỗi lần chuỗi chạm đúng RB01_LEN tính là 1 sự kiện.
+// RB-01 (pseudo-target to check the loop, NOT a research result):
+//   ">=3 consecutive writes while the FIFO is full" = RB01_LEN CONSECUTIVE
+//   samples (adjacent cycles) with wr_en=1 and occ==DEPTH. Any other cycle
+//   (idle included) breaks the run. Each time a run reaches exactly RB01_LEN
+//   it counts as 1 event.
 //
-// Danh sách bin (đánh số cố định, phải đóng băng trước khi có Trojan):
-//   [ 0..27] occ_bucket(7) x op(4)      op: 0 IDLE, 1 RD, 2 WR, 3 WR+RD
-//   [28..32] chuỗi ghi-khi-đầy  >=1,>=2,>=3,>=4,>=8
-//   [33..37] chuỗi đọc-khi-rỗng >=1,>=2,>=3,>=4,>=8
-//   [38..44] reset xảy ra ở occ_bucket(7)
+// Bin list (fixed numbering, must be frozen before any Trojan exists):
+//   [ 0..27] occ_bucket(7) x op(4)        op: 0 IDLE, 1 RD, 2 WR, 3 WR+RD
+//   [28..32] write-when-full run  >=1,>=2,>=3,>=4,>=8
+//   [33..37] read-when-empty run  >=1,>=2,>=3,>=4,>=8
+//   [38..44] reset happened in occ_bucket(7)
 //   occ_bucket: 0 | 1-7 | 8-15 | 16-23 | 24-30 | 31 | 32
 
 class fifo_rl_observer extends uvm_subscriber #(fifo_seq_item);
@@ -39,20 +42,20 @@ class fifo_rl_observer extends uvm_subscriber #(fifo_seq_item);
   localparam int NUM_BINS = B_RST    + N_OCC;        // 45
   localparam int RB01_LEN = 3;
 
-  // trạng thái toàn mô phỏng
-  bit          seen_active;   // đã thấy rst_n = 1 lần đầu (bỏ qua reset ban đầu của driver)
+  // whole-simulation state
+  bit          seen_active;   // first rst_n = 1 seen (ignore the driver's initial reset)
   bit          hit_ever[NUM_BINS];
   int unsigned occ;
   int unsigned wfull_run;
   int unsigned rempty_run;
   int unsigned total_bins_hit;
 
-  // thống kê của test hiện tại
+  // statistics of the current test
   bit          in_test;
   int unsigned t_cycles;
   int unsigned t_new_bins;
   int unsigned t_rb01_events;
-  int          t_rb01_first_cycle;   // -1 nếu chưa xảy ra
+  int          t_rb01_first_cycle;   // -1 if not yet happened
   int unsigned t_max_wfull_run;
   int unsigned t_resets;
 
@@ -83,10 +86,10 @@ class fifo_rl_observer extends uvm_subscriber #(fifo_seq_item);
     if (o <= 23)         return 3;
     if (o <= DEPTH-2)    return 4;
     if (o == DEPTH-1)    return 5;
-    return 6;            // đầy
+    return 6;            // full
   endfunction
 
-  // chỉ số ngưỡng (>=1,>=2,>=3,>=4,>=8) khi chuỗi vừa đạt độ dài run; -1 nếu không phải ngưỡng
+  // threshold index (>=1,>=2,>=3,>=4,>=8) when the run just reached length run; -1 if not a threshold
   static function int run_bin(int unsigned run);
     case (run)
       1: return 0;
@@ -111,8 +114,8 @@ class fifo_rl_observer extends uvm_subscriber #(fifo_seq_item);
     int  op, rb;
     bit  wr_acc, rd_acc;
 
-    // Monitor lấy mẫu từ thời điểm 0: bỏ qua các mẫu của reset ban đầu
-    // (trước lần đầu rst_n = 1), giống monitor cũ chờ rst_n === 1.
+    // The monitor samples from time 0: ignore the samples of the initial reset
+    // (before the first rst_n = 1), as the old monitor waited for rst_n === 1.
     if (!seen_active) begin
       if (!t.rst_n) return;
       seen_active = 1;
@@ -120,7 +123,7 @@ class fifo_rl_observer extends uvm_subscriber #(fifo_seq_item);
 
     if (in_test) t_cycles++;
 
-    // reset đồng bộ: FIFO rỗng sau cạnh này
+    // synchronous reset: the FIFO is empty after this edge
     if (!t.rst_n) begin
       mark(B_RST + occ_bucket(occ));
       if (in_test) t_resets++;
@@ -131,7 +134,7 @@ class fifo_rl_observer extends uvm_subscriber #(fifo_seq_item);
     op = {t.wr_en, t.rd_en};   // 0 IDLE, 1 RD, 2 WR, 3 WR+RD
     mark(B_OCC_OP + occ_bucket(occ)*N_OP + op);
 
-    // chuỗi ghi khi đầy (RB-01)
+    // write-when-full run (RB-01)
     if (t.wr_en && occ == DEPTH) begin
       wfull_run++;
       rb = run_bin(wfull_run);
@@ -145,7 +148,7 @@ class fifo_rl_observer extends uvm_subscriber #(fifo_seq_item);
     end
     if (in_test && wfull_run > t_max_wfull_run) t_max_wfull_run = wfull_run;
 
-    // chuỗi đọc khi rỗng
+    // read-when-empty run
     if (t.rd_en && occ == 0) begin
       rempty_run++;
       rb = run_bin(rempty_run);
@@ -154,7 +157,7 @@ class fifo_rl_observer extends uvm_subscriber #(fifo_seq_item);
       rempty_run = 0;
     end
 
-    // cập nhật mô hình chiếm chỗ theo spec
+    // update the spec occupancy model
     wr_acc = t.wr_en && (occ != DEPTH);
     rd_acc = t.rd_en && (occ != 0);
     if (wr_acc && !rd_acc)      occ++;

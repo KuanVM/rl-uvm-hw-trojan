@@ -1,25 +1,29 @@
 # =============================================================================
-# LỊCH SỬ THAY ĐỔI (mới nhất ở trên)
-# 2026-12-03: RL-08/RL-09 (P-4, E-4). Mặc định của vòng lặp RL đọc từ
-#             config/rl.cfg (include; run_rl.do đọc cùng file), bỏ các mặc
-#             định riêng (B=100, N=200) khác run_rl.do. Tên cũ SEEDS, POLICIES,
-#             WATCHDOG_NS vẫn dùng được. RTL_SRC = $(RL_RTL), thêm
-#             +define+ từ RL_DEFINES. rl_run truyền provenance (+RL_RUN_ID,
-#             +RL_GIT_COMMIT có "-dirty", +RL_SIM_VERSION, +RL_PREREG_HASH,
-#             +RL_DUT_ID, +RL_UCB_C, +RL_EPS, +RL_FIXED_ARM), chạy với
-#             -onfinish stop, đo thời gian nạp/chạy và ghi một dòng vào
-#             $(RL_DIR)/runs.csv (cùng định dạng với run_rl.do).
-# 2026-11-25: TOP = tb_top (top chung có SVA, W-06, ISSUE-014) thay cho fifo_top.
-#             Biên dịch fifo_assertions.sv (bind vào DUT trong tb_top) thay cho
-#             fifo_sva.sv (trước đây được biên dịch nhưng không bind ở đâu, nên
-#             luồng RL không có assertion nào chạy, ISSUE-008).
-#             rl_run truyền +WATCHDOG_NS=$(WATCHDOG_NS) (mặc định 100 ms) vì
-#             tb_top mặc định chỉ 1 ms.
-# 2026-10-13: Sửa plusarg có khoảng trắng/tab trước dấu "=" (Questa nhận thành
-#             2 đối số riêng). Seed dùng -sv_seed (Questa) thay +ntb_random_seed
-#             (cú pháp VCS, Questa bỏ qua); SEED mặc định 1. Thêm PLUSARGS tự do.
-#             Thêm target rl / rl_run (vòng lặp RL một seed) và rl_sweep (nhiều
-#             policy x nhiều seed), ghi CSV + log vào results/rl/, tắt VCD.
+# CHANGE LOG (newest first)
+# 2026-12-04: Comments and printed messages translated to English. No change
+#             in targets, variables or behaviour.
+# 2026-12-03: RL-08/RL-09 (P-4, E-4). RL loop defaults are read from
+#             config/rl.cfg (include; run_rl.do reads the same file); the
+#             separate defaults (B=100, N=200) that differed from run_rl.do are
+#             removed. Old names SEEDS, POLICIES, WATCHDOG_NS still work.
+#             RTL_SRC = $(RL_RTL), plus +define+ from RL_DEFINES. rl_run passes
+#             provenance (+RL_RUN_ID, +RL_GIT_COMMIT with "-dirty",
+#             +RL_SIM_VERSION, +RL_PREREG_HASH, +RL_DUT_ID, +RL_UCB_C, +RL_EPS,
+#             +RL_FIXED_ARM), runs with -onfinish stop, measures load/run time
+#             and appends one row to $(RL_DIR)/runs.csv (same format as
+#             run_rl.do).
+# 2026-11-25: TOP = tb_top (shared top with SVA, W-06, ISSUE-014) instead of
+#             fifo_top. Compile fifo_assertions.sv (bound to the DUT in tb_top)
+#             instead of fifo_sva.sv (which was compiled but never bound, so
+#             the RL flow ran without any assertion, ISSUE-008).
+#             rl_run passes +WATCHDOG_NS=$(WATCHDOG_NS) (default 100 ms)
+#             because tb_top defaults to 1 ms only.
+# 2026-10-13: Fix plusargs with a space/tab before "=" (Questa read them as two
+#             separate arguments). Seed uses -sv_seed (Questa) instead of
+#             +ntb_random_seed (VCS syntax, ignored by Questa); SEED defaults
+#             to 1. Add free-form PLUSARGS. Add targets rl / rl_run (RL loop,
+#             one seed) and rl_sweep (several policies x several seeds),
+#             writing CSV + log into results/rl/, VCD off.
 # =============================================================================
 # FIFO UVM TESTBENCH - Makefile
 # Tool: Questa
@@ -98,13 +102,13 @@ wave: compile
 smoke: TEST = fifo_test_random
 smoke: sim
 
-# RL loop: B test trong MỘT lần mô phỏng, một seed
+# RL loop: B tests in ONE simulation, one seed
 #   make rl RL_POLICY=ucb1 SEED=3 RL_TESTS=1000
 #   make rl RL_RTL=rtl/sync_fifo.sv RL_DEFINES=BUG_FULL_EARLY RL_DIR=results/rl_bug
 rl: compile rl_run
 
-# chạy không biên dịch lại (dùng trong rl_sweep). Thời gian nạp/chạy đo bằng
-# Tcl trong vsim (giống run_rl.do), ghi một dòng vào $(RL_DIR)/runs.csv.
+# run without recompiling (used by rl_sweep). Load/run time is measured with
+# Tcl inside vsim (as in run_rl.do); appends one row to $(RL_DIR)/runs.csv.
 rl_run:
 	@mkdir -p $(RL_DIR)
 	@[ -f $(RL_DIR)/runs.csv ] || echo "$(RUNS_HDR)" > $(RL_DIR)/runs.csv
@@ -135,10 +139,10 @@ rl_run:
 	elif grep -q 'UVM_FATAL :' $$log 2>/dev/null; then st=fatal; \
 	elif [ -f $$log ]; then st=no_summary; else st=no_log; fi; \
 	echo "$(RL_RUN_ID),$(GIT_REV),$(SIM_VERSION),$(RL_PREREG_HASH),$(DUT_ID),$(RL_POLICY),$(RL_REWARD),$(SEED),$(RL_TESTS),$(RL_TXN),$(RL_UCB_C),$(RL_EPS),$(WATCHDOG_NS),$$lw,$$rw,$$st,$(RL_DIR)/$(RL_TAG).csv" >> $(RL_DIR)/runs.csv; \
-	[ "$$st" = ok ] || echo "CẢNH BÁO: $(RL_RUN_ID) kết thúc với trạng thái $$st"; \
+	[ "$$st" = ok ] || echo "WARNING: $(RL_RUN_ID) ended with status $$st"; \
 	exit $$rc
 
-# nhiều policy x nhiều seed, biên dịch một lần
+# several policies x several seeds, compiled once
 #   make rl_sweep POLICIES="random ucb1" SEEDS="1 2 3" RL_REWARD=graded
 rl_sweep: compile
 	@for p in $(POLICIES); do for s in $(SEEDS); do \

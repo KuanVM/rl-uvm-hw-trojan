@@ -1,22 +1,27 @@
 #!/usr/bin/env python3
 # =============================================================================
-# LỊCH SỬ THAY ĐỔI (mới nhất ở trên)
-# 2026-12-03: So thêm det_sva_bb, det_sva_gb (cột mới của W-09, PR #11) trong
-#             các cột phản ứng của DUT; CSV cũ không có hai cột này vẫn đọc được.
-# 2026-12-03: Tạo mới (RL-11, E-1). Kiểm tra common random numbers: hai lần
-#             chạy (thường là hai policy cùng seed) mà ở cùng một test có cùng
-#             stim_seed và cùng tay (action_id) thì phải nhận cùng stimulus
-#             (stim_hash) và DUT phải phản ứng giống nhau (vì DUT được reset ở
-#             đầu mỗi test). Chỉ dùng thư viện chuẩn.
+# CHANGE LOG (newest first)
+# 2026-12-04: Comments, docstring and printed messages translated to English.
+#             -h/--help prints the usage. No change in behaviour or exit codes.
+# 2026-12-03: Also compare det_sva_bb, det_sva_gb (new columns from W-09,
+#             PR #11) among the DUT response columns; old CSVs without these
+#             two columns are still read.
+# 2026-12-03: Created (RL-11, E-1). Common random numbers check: two runs
+#             (usually two policies with the same seed) that, at the same test,
+#             have the same stim_seed and the same arm (action_id) must receive
+#             the same stimulus (stim_hash), and the DUT must respond the same
+#             way (the DUT is reset at the start of every test). Standard
+#             library only.
 # =============================================================================
-"""Dùng: python scripts/crn_check.py results/crn
+"""Usage: python scripts/crn_check.py results/crn
        python scripts/crn_check.py "results/crn/*.csv"
 
-Đọc mọi CSV của vòng lặp RL (bỏ qua runs.csv và CSV không có cột stim_hash).
-Ghép các dòng của các lần chạy KHÁC NHAU có cùng stim_seed:
-  - cùng action_id  -> stim_hash và các cột phản ứng của DUT phải trùng nhau;
-  - khác action_id  -> chỉ đếm, để biết stimulus có thật sự khác theo tay.
-Thoát với mã 1 nếu có cặp cùng tay mà khác nhau.
+Reads every CSV of the RL loop (skips runs.csv and CSVs without a stim_hash
+column). Pairs rows of DIFFERENT runs that share a stim_seed:
+  - same action_id      -> stim_hash and the DUT response columns must match;
+  - different action_id -> only counted, to show the stimulus really differs
+                           per arm.
+Exits with code 1 if any same-arm pair differs.
 """
 import csv
 import glob
@@ -25,8 +30,9 @@ import sys
 from collections import defaultdict
 from itertools import combinations
 
-# Cột chỉ phụ thuộc stimulus của test và trạng thái DUT sau reset đầu test.
-# (new_coverage_bins, total_bins_hit phụ thuộc lịch sử các test trước nên không so.)
+# Columns that depend only on the test's stimulus and on the DUT state after
+# the reset at the start of the test. (new_coverage_bins and total_bins_hit
+# depend on the history of earlier tests, so they are not compared.)
 DUT_COLS = ("cycles", "sim_time_ns", "rb01_hit", "detector_event", "max_wfull_run",
             "resets_seen", "resets_injected", "replayed_bursts",
             "det_sb_data", "det_sb_flag", "det_sb_hold",
@@ -53,17 +59,17 @@ def main(args):
         with open(p, newline="", encoding="utf-8") as f:
             rows = list(csv.DictReader(f))
         if not rows or "stim_hash" not in rows[0]:
-            print(f"Bỏ qua {p}: rỗng hoặc không có cột stim_hash (bản trước RL-11)")
+            print(f"Skipped {p}: empty or no stim_hash column (written before RL-11)")
             continue
         n_runs += 1
         seen = set()
         for r in rows:
             if r["stim_seed"] in seen:
-                print(f"CẢNH BÁO: {p} có hai test cùng stim_seed {r['stim_seed']}")
+                print(f"WARNING: {p} has two tests with the same stim_seed {r['stim_seed']}")
             seen.add(r["stim_seed"])
             by_seed[r["stim_seed"]].append((r["run_id"], r))
     if n_runs < 2:
-        sys.exit("Cần ít nhất 2 lần chạy có cột stim_hash.")
+        sys.exit("Need at least 2 runs with a stim_hash column.")
 
     same_arm = same_arm_bad = diff_arm = diff_arm_same_hash = 0
     bad_examples = []
@@ -85,22 +91,22 @@ def main(args):
                 if a["stim_hash"] == b["stim_hash"]:
                     diff_arm_same_hash += 1
 
-    print(f"{n_runs} lần chạy, {len(by_seed)} giá trị stim_seed")
-    print(f"Cặp cùng stim_seed, CÙNG tay : {same_arm}  -> khác nhau: {same_arm_bad}")
-    print(f"Cặp cùng stim_seed, KHÁC tay : {diff_arm}  -> trùng stim_hash: {diff_arm_same_hash}")
+    print(f"{n_runs} runs, {len(by_seed)} stim_seed values")
+    print(f"Pairs with the same stim_seed, SAME arm      : {same_arm}  -> differing: {same_arm_bad}")
+    print(f"Pairs with the same stim_seed, DIFFERENT arm : {diff_arm}  -> same stim_hash: {diff_arm_same_hash}")
     for ra, rb, t, arm, d in bad_examples:
-        print(f"  KHÁC: test {t} tay {arm}: {ra} vs {rb}: {d}")
+        print(f"  DIFFERS: test {t} arm {arm}: {ra} vs {rb}: {d}")
     if same_arm == 0:
-        print("Không có cặp cùng tay để so: chạy thêm test hoặc thêm policy cùng seed.")
+        print("No same-arm pair to compare: run more tests or more policies with the same seed.")
         return 0
     if same_arm_bad:
-        print("KẾT LUẬN: CRN KHÔNG đạt (cùng seed, cùng tay mà stimulus hoặc DUT khác).")
+        print("VERDICT: CRN FAILED (same seed and same arm, but stimulus or DUT response differs).")
         return 1
-    print("KẾT LUẬN: CRN đạt (mọi cặp cùng seed, cùng tay đều trùng stimulus và phản ứng DUT).")
+    print("VERDICT: CRN PASSED (every same-seed, same-arm pair has identical stimulus and DUT response).")
     return 0
 
 
 if __name__ == "__main__":
-    if len(sys.argv) < 2:
+    if len(sys.argv) < 2 or sys.argv[1] in ("-h", "--help"):
         sys.exit(__doc__)
     sys.exit(main(sys.argv[1:]))

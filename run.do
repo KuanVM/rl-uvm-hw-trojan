@@ -1,34 +1,39 @@
 # =============================================================================
-# LỊCH SỬ THAY ĐỔI (mới nhất ở trên)
-# 2026-11-25: Dùng top chung tb_top (có bind SVA fifo_assertions) thay cho
-#             fifo_top (W-06, ISSUE-014); bỏ ghi chú "fifo_sva.sv tạm bỏ"
-#             (fifo_sva.sv không còn được dùng, SVA nay là fifo_assertions.sv).
-# 2026-10-22: Xoá thư mục work bằng "file delete -force" thay cho vdel (vdel
-#             không xoá được _opt bị khoá bởi máy Linux cũ). Thêm -l sim.log để
-#             có file log UTF-8 đầy đủ. In báo cáo covergroup chi tiết ra
-#             cov_report.txt để biết bin nào chưa chạm.
-# 2026-10-21: Tạo mới. Script Questa chạy được trên cả Windows và Linux, thay cho
-#             Makefile (Windows không có make). Tự tạo lại thư viện work,
-#             biên dịch, mô phỏng; GUI thì add wave, batch (-c) thì tự thoát.
+# CHANGE LOG (newest first)
+# 2026-12-04: Comments translated to English; SVA comment updated to A01-A14.
+#             No change in behaviour.
+# 2026-11-25: Use the shared top tb_top (binds the SVA in fifo_assertions)
+#             instead of fifo_top (W-06, ISSUE-014); drop the note "fifo_sva.sv
+#             temporarily removed" (fifo_sva.sv is no longer used; the SVA is
+#             now fifo_assertions.sv).
+# 2026-10-22: Delete the work folder with "file delete -force" instead of vdel
+#             (vdel could not delete an _opt locked by the old Linux machine).
+#             Add -l sim.log for a complete UTF-8 log. Write a detailed
+#             covergroup report to cov_report.txt to show which bins were not
+#             hit.
+# 2026-10-21: Created. Questa script that runs on both Windows and Linux,
+#             replacing the Makefile (Windows has no make). Recreates the work
+#             library, compiles, simulates; in the GUI it adds waves, in batch
+#             (-c) it quits by itself.
 # =============================================================================
 #
-# Chạy từ THƯ MỤC GỐC của repo (nơi có rtl/ và uvm/):
+# Run from the REPO ROOT (where rtl/ and uvm/ are):
 #   Batch : vsim -c -do run.do
 #   GUI   : vsim -do run.do
-#   Đổi test/seed:
+#   Other test/seed:
 #     vsim -c -do "set TEST fifo_test_random; set SEED 7; do run.do"
-# Trong cửa sổ Questa đang mở: File > Change Directory... tới thư mục repo, rồi gõ: do run.do
+# In an open Questa window: File > Change Directory... to the repo folder, then type: do run.do
 
 if {![info exists TEST]}      {set TEST fifo_test_random}
 if {![info exists SEED]}      {set SEED 1}
 if {![info exists VERBOSITY]} {set VERBOSITY UVM_MEDIUM}
 
-# --- tạo lại thư viện work (xoá hẳn thư mục cũ, kể cả _opt bị khoá) ---
+# --- recreate the work library (delete the old folder entirely, including a locked _opt) ---
 if {[file exists work]} {file delete -force work}
 vlib work
 vmap work work
 
-# --- biên dịch (SVA A01–A10 trong fifo_assertions.sv, bind vào DUT ở tb_top) ---
+# --- compile (SVA A01-A14 and rare-bin covers RB01-RB13 in fifo_assertions.sv, bound to the DUT in tb_top) ---
 vlog -sv +acc -timescale 1ns/1ps +incdir+uvm/fifo_uvm \
   rtl/sync_fifo_clean.sv \
   uvm/fifo_uvm/fifo_if.sv \
@@ -36,7 +41,7 @@ vlog -sv +acc -timescale 1ns/1ps +incdir+uvm/fifo_uvm \
   uvm/fifo_uvm/fifo_assertions.sv \
   uvm/fifo_uvm/tb_top.sv
 
-# --- mô phỏng ---
+# --- simulate ---
 vsim -sv_seed $SEED -onfinish stop -l sim.log \
   +UVM_TESTNAME=$TEST +UVM_VERBOSITY=$VERBOSITY \
   work.tb_top
@@ -44,7 +49,7 @@ vsim -sv_seed $SEED -onfinish stop -l sim.log \
 if {![batch_mode]} {add wave -r /*}
 run -all
 
-# --- báo cáo covergroup chi tiết (bin nào chưa chạm) ---
+# --- detailed covergroup report (which bins were not hit) ---
 catch {coverage report -cvg -details -file cov_report.txt}
 
 if {[batch_mode]} {quit -f}

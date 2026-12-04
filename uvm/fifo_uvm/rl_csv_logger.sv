@@ -1,12 +1,14 @@
 // =============================================================================
-// LỊCH SỬ THAY ĐỔI (mới nhất ở trên)
-// 2026-10-13: Tạo mới. Logger CSV tổng quát: một dòng mỗi test, header lấy từ
-//             danh sách cột, flush sau mỗi dòng để log còn nguyên nếu mô phỏng
-//             bị dừng giữa chừng (watchdog, $finish).
+// CHANGE LOG (newest first)
+// 2026-12-04: Comments and messages translated to English. No change in
+//             behaviour.
+// 2026-10-13: Created. Generic CSV logger: one row per test, header from the
+//             column list, flushed after every row so the log stays complete
+//             if the simulation stops midway (watchdog, $finish).
 // =============================================================================
 //
-// Không phụ thuộc FIFO. Test tự lắp danh sách giá trị theo đúng thứ tự cột.
-// Giá trị không xảy ra ghi "NA" (protocol §11), không ghi 0.
+// Independent of the FIFO. The test builds the value list in column order.
+// A value that did not occur is written as "NA" (protocol §11), not 0.
 
 class rl_csv_logger;
   protected int    fd = 0;
@@ -26,7 +28,7 @@ class rl_csv_logger;
   function void write_row(string vals[$]);
     if (fd == 0) return;
     if (vals.size() != n_cols)
-      $display("[rl_csv_logger] CẢNH BÁO: %0d giá trị nhưng header có %0d cột", vals.size(), n_cols);
+      $display("[rl_csv_logger] WARNING: %0d values but the header has %0d columns", vals.size(), n_cols);
     $fdisplay(fd, join_csv(vals));
     $fflush(fd);
   endfunction

@@ -1,17 +1,22 @@
 // =============================================================================
-// LỊCH SỬ THAY ĐỔI (mới nhất ở trên)
-// 2026-11-25: Gộp fifo_top.sv vào đây (W-06, ISSUE-014). Từ nay chỉ còn MỘT top
-//             có SVA cho cả testbench viết tay lẫn vòng lặp RL, nên hai luồng
-//             dùng cùng một bộ detector.
-//             - config_db set cả "fifo_vif" (testbench viết tay) lẫn "vif"
-//               (key cũ của fifo_top); driver/monitor/fifo_rl_test vẫn đọc được.
-//             - Watchdog chỉnh bằng +WATCHDOG_NS=<ns>. Mặc định vẫn 1 ms như cũ
-//               để regress/bugs/run_one không đổi hành vi; run_rl.do và Makefile
-//               gốc truyền +WATCHDOG_NS=100000000 (100 ms) cho vòng lặp RL.
-//             - Dump VCD (dump.vcd) tắt được bằng +NODUMP (lấy từ fifo_top).
-//             - Bind fifo_assertions (A01–A10) vào sync_fifo giữ nguyên.
-// trước 2026-11-25: Bản của testbench viết tay (PR #2): clock, DUT, bind SVA,
-//             key "fifo_vif", watchdog cố định 1 ms, luôn dump VCD.
+// CHANGE LOG (newest first)
+// 2026-12-04: Change log translated to English. No change in behaviour.
+// 2026-11-25: fifo_top.sv merged into this file (W-06, ISSUE-014). From now on
+//             there is ONE top with SVA for both the handwritten testbench and
+//             the RL loop, so both flows use the same detectors.
+//             - config_db sets both "fifo_vif" (handwritten testbench) and
+//               "vif" (old fifo_top key); driver/monitor/fifo_rl_test read
+//               either.
+//             - Watchdog set by +WATCHDOG_NS=<ns>. Default stays 1 ms so
+//               regress/bugs/run_one keep their behaviour; run_rl.do and the
+//               root Makefile pass +WATCHDOG_NS=100000000 (100 ms) for the RL
+//               loop.
+//             - VCD dump (dump.vcd) can be turned off with +NODUMP (from
+//               fifo_top).
+//             - Bind of fifo_assertions (A01-A10 then; A01-A14 since PR #11)
+//               to sync_fifo kept unchanged.
+// before 2026-11-25: Handwritten testbench version (PR #2): clock, DUT, SVA
+//             bind, key "fifo_vif", fixed 1 ms watchdog, VCD always dumped.
 // =============================================================================
 // tb_top: clock, DUT, interface, assertion bind, config_db setup and run_test().
 // Single top for both flows:
