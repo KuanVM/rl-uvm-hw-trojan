@@ -10,6 +10,7 @@
 
 | Date | Version | Change |
 |---|---|---|
+| 2026-12-03 | v0.3.2 | §11 aligned with the implemented CSV (PR #7, tb/g0-fifo-checkers): wall time is measured per simulation run in `runs.csv`, not per test; `policy_params`, `det_sva_bb`, `det_sva_gb` added. §17 filled with measurements from the Linux simulator. |
 | 2026-11-26 | v0.3.1 | Team decisions DEC-014…017 applied (advisor confirmation pending): B-H adopted (§2 H0b, §7.1, §8, §21), one handwritten suite per DUT added to the G0 package (§4, item 9). |
 | 2026-11-25 | v0.3 | Added smallest effects of interest to the hypotheses (§2); handwritten-suite baseline B-H as a proposal (§7.1, §8); derived quantities: effective rarity, amplification factor, budget-to-50 % speed-up, cost-normalized activation, FPR bound (§12.1); SESOI and equivalence, power and sample size, interpretation categories, qualifiers and invalidating conditions (§13.1–§13.5); claim–evidence map for necessity and superiority (§21); outcome scenarios and what each allows the paper to claim (§22). All thresholds marked *proposed* are frozen only at G0 with advisor sign-off. |
 | 2026-09-25 | v0.2 | Scope widened from a FIFO-only baseline to the full campaign. Added pre-registration package (§4), benchmark screening and generation (§5), rarity calibration (§6), budget rule (§7), method list (§8), extended logging schema (§11), activation frontier and RMST (§12), a statistics plan with power caveats (§13), ablations (§14), oracle audit (§15), G2 pilot decision rule (§16), and a compute worksheet (§17). |
@@ -189,16 +190,22 @@ Clean-DUT runs use the same seeds for the false-positive campaign.
 run_id, method, method_version, config_hash, prereg_hash, observability_setting,
 dut_id, dut_version, trojan_id, tier, split, trigger_class, payload_class,
 rarity_level_target, p_act_est, p_act_extrapolated,
-seed, test_id, knob_vector, action_id,
+seed, test_id, knob_vector, action_id, policy_params,
 reward_total, reward_dC, reward_dR, reward_D, reward_cost, reward_dS,
 git_commit, simulator_version, cycles, wall_time_s, agent_time_s, ipc_time_s,
 functional_coverage_pct, rare_bin_coverage_pct, new_coverage_bins, new_rare_bins,
-det_sb_data, det_sb_flag, det_sva, det_live, det_mon, detector_event,
+det_sb_data, det_sb_flag, det_sb_hold, det_sva_bb, det_sva_gb, det_live, det_mon, detector_event,
 trojan_activated_oracle, activation_cycle, detection_cycle,
 exit_reason, raw_log_path, coverage_db_path, waveform_path
 ```
 
 Use `NA`, never `0`, for event times that did not occur. Oracle columns are joined offline from the separate oracle file.
+
+**As implemented (FIFO, 2026-12-03).**
+- Wall time cannot be measured per test without a DPI-C timer, so `wall_time_s`, `agent_time_s` and `ipc_time_s` are measured **per simulation run** in `<RL_DIR>/runs.csv` (`load_wall_s`, `run_wall_s`, `status`). The bandit runs inside the simulator, so agent and IPC time are part of `run_wall_s` (scope §16.5, X-1).
+- `det_sva_bb` / `det_sva_gb` count assertion failure **events** per test in the black-box and gray-box groups (FIFO plan §5); a failure that persists over consecutive cycles is one event. A black-box result uses `det_sva_bb` only.
+- `det_sb_hold` is the scoreboard check that `data_out` holds without an accepted read.
+- Columns not yet produced (`config_hash`, oracle columns, reward components, rare-bin columns) are added with the reward v0.2 (RL-01…03) and by Red's oracle file.
 
 ---
 
@@ -366,11 +373,14 @@ cost_per_run ≈ B × N × cycles_per_transaction / sim_speed  +  agent_overhead
 
 | Item | Value |
 |---|---|
-| Measured sim speed (cycles/s) on FIFO with UVM | `[measure]` |
-| Measured cost per test | `[measure]` |
-| Planned runs (Q2 package) | `[compute]` |
-| Estimated CPU-hours | `[compute]` |
-| Available machines / licences | `[fill]` |
+| Measured sim speed (cycles/s) on FIFO with UVM | ≈ 9,400 cycles/s of simulated time per wall-clock second (Questa 2021.2_1, Linux, `run_rl.do` with `vopt`, 2026-12-03; agent included) |
+| Measured cost per test | ≈ 4.9 ms per test at N = 40 (46 cycles with reset and tail); load per simulation 2.5–3.9 s with `vopt`, ≈ 8.7 s through `make` (`+acc`, no `vopt`) |
+| Projected cost per run (FIFO, B = 1,000, N = 200) | ≈ 206k cycles ≈ 22 s + 3 s load ≈ **25 s** |
+| Planned runs (Q2 package, example) | 3 DUTs × 3 levels × 3 Trojans = 27 Trojan-levels; 6 methods (B-H, B0, B1, B2, B3, M1); 30 seeds → **4,860 runs**; plus clean FPR 3 × 6 × 30 = 540 runs |
+| Estimated CPU-hours | ≈ 34 h + 4 h at FIFO speed; RS232 and wb_conmax `[measure]` (expected slower) |
+| Available machines / licences | One Linux host with Questa 2021.2_1 `[confirm licence count for parallel runs]` |
+
+Campaign runs use `run_rl.do` (compile and `vopt` once, then all policy × seed runs), not `make`, so that load time is the same for every method (proposal, G0 draft §5).
 
 Freeze B and seed counts only after filling this table.
 
