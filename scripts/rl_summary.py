@@ -1,6 +1,13 @@
 #!/usr/bin/env python3
 # =============================================================================
 # LỊCH SỬ THAY ĐỔI (mới nhất ở trên)
+# 2026-12-03: Chuẩn bị RL-06 (protocol §13.5: lỗi hạ tầng không được tính là
+#             "không chạm"). Lần chạy có status khác "ok" trong runs.csv bị LOẠI
+#             khỏi mọi thống kê RB-01 (first_hit, số test chạm, số lần chọn tay)
+#             và in riêng kèm trạng thái. Lần chạy không có trong runs.csv vẫn
+#             được tính nhưng có cảnh báo (không kiểm tra được trạng thái). Cảnh
+#             báo khi hai CSV cùng nhóm trùng seed (trước đây file sau ghi đè
+#             file trước mà không báo). Dòng tóm tắt in số seed hợp lệ / bị loại.
 # 2026-12-03: RL-08/RL-09 (P-4, E-4). Nhóm theo (method, reward, dut_id).
 #             Cảnh báo khi một nhóm trộn các lần chạy khác git_commit,
 #             simulator_version, method_version, policy_params hoặc B (ví dụ
@@ -17,6 +24,7 @@
        python scripts/rl_summary.py "results/rl/*.csv"
 
 Chỉ để kiểm tra vòng lặp với mục tiêu giả RB-01 — KHÔNG phải kết quả nghiên cứu.
+Lần chạy có status khác "ok" trong runs.csv bị loại khỏi thống kê (protocol §13.5).
 """
 import csv
 import glob
@@ -68,6 +76,9 @@ def main(paths):
     runs = defaultdict(dict)  # (method, reward_mode, dut_id) -> seed -> (first_hit, n_hit, n_tests, arm_counts)
     prov = defaultdict(lambda: defaultdict(set))  # key -> cột provenance -> {giá trị}
     cyc = defaultdict(dict)  # key -> seed -> (run_id, tổng chu kỳ)
+    excluded = defaultdict(list)  # key -> [(seed, run_id, status)]: lỗi hạ tầng, không tính
+    no_status = defaultdict(list)  # key -> [seed]: không có trong runs.csv
+    src = defaultdict(dict)  # key -> seed -> đường dẫn CSV (phát hiện trùng seed)
     run_rows = read_runs(paths)
     for p in paths:
         try:
@@ -81,6 +92,17 @@ def main(paths):
             continue
         key = (rows[0]["method"], rows[0]["reward_mode"], rows[0].get("dut_id", "NA"))
         seed = rows[0]["seed"]
+        run_id = rows[0].get("run_id", "NA")
+        status = run_rows.get(run_id, {}).get("status")
+        if status is not None and status != "ok":
+            excluded[key].append((seed, run_id, status))
+            continue
+        if seed in src[key]:
+            print(f"CẢNH BÁO: {p} trùng seed {seed} với {src[key][seed]} trong cùng nhóm;"
+                  f" chỉ giữ file sau")
+        src[key][seed] = p
+        if status is None:
+            no_status[key].append(seed)
         for c in PROV_COLS:
             prov[key][c].add(rows[0].get(c, "(không có cột)"))
         cyc[key][seed] = (rows[0]["run_id"],
@@ -92,13 +114,27 @@ def main(paths):
             arms[r["arm_name"]] += 1
         runs[key][seed] = (first, n_hit, len(rows), arms)
 
-    for key, seeds in sorted(runs.items()):
+    for key in sorted(set(runs) | set(excluded)):
         method, reward, dut = key
+        seeds = runs.get(key, {})
+        exc = excluded.get(key, [])
+        if not seeds:
+            print(f"== {method} / reward={reward} / dut={dut}: 0 seed hợp lệ")
+            print(f"   LOẠI {len(exc)} lần chạy không ok (lỗi hạ tầng, protocol §13.5):"
+                  f" {[(s, st) for s, _, st in exc]}")
+            continue
         firsts = [v[0] for v in seeds.values()]
         hit_firsts = [x for x in firsts if x is not None]
         n_hits = [v[1] for v in seeds.values()]
         budget = max(v[2] for v in seeds.values())
-        print(f"== {method} / reward={reward} / dut={dut}: {len(seeds)} seed, B={budget}")
+        print(f"== {method} / reward={reward} / dut={dut}: {len(seeds)} seed hợp lệ, B={budget}"
+              + (f", {len(exc)} lần chạy bị loại" if exc else ""))
+        if exc:
+            print(f"   LOẠI khỏi thống kê (status khác ok, lỗi hạ tầng, protocol §13.5):"
+                  f" {[(s, st) for s, _, st in sorted(exc)]} -> chạy lại các seed này")
+        if no_status.get(key):
+            print(f"   CẢNH BÁO: seed {sorted(no_status[key])} không có trong runs.csv,"
+                  f" không kiểm tra được trạng thái (vẫn tính)")
         mixed = {c: sorted(v) for c, v in prov[key].items() if len(v) > 1}
         if len({v[2] for v in seeds.values()}) > 1:
             mixed["B (số test)"] = sorted({str(v[2]) for v in seeds.values()})
@@ -122,7 +158,6 @@ def main(paths):
         matched = [(run_rows.get(rid), n_cyc, seeds[s][2]) for s, (rid, n_cyc) in cyc[key].items()]
         matched = [m for m in matched if m[0] is not None]
         if matched:
-            bad = [m[0]["run_id"] for m in matched if m[0].get("status") != "ok"]
             good = [(to_float(m[0]["run_wall_s"]), to_float(m[0]["load_wall_s"]), m[1], m[2])
                     for m in matched if m[0].get("status") == "ok"]
             good = [g for g in good if g[0]]
@@ -136,8 +171,6 @@ def main(paths):
                 if loads:
                     line += f", nạp thiết kế trung bình {statistics.mean(loads):.1f} s"
                 print(line)
-            if bad:
-                print(f"   CẢNH BÁO: {len(bad)} lần chạy không kết thúc ok (lỗi hạ tầng, đếm riêng): {bad}")
         elif run_rows:
             print("   chi phí: không khớp được run_id với runs.csv")
 
