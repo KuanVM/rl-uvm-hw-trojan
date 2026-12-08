@@ -1,5 +1,12 @@
 // =============================================================================
 // CHANGE LOG (newest first)
+// 2026-12-04: Add column test_start_ns (G0 draft section 3, oracle join) between
+//             cycles and sim_time_ns: simulation time in ns when the test
+//             starts, i.e. when its sequence (start reset included) begins.
+//             Test windows are half-open, [test_start_ns, test_start_ns +
+//             sim_time_ns), and consecutive tests are contiguous, so every
+//             oracle timestamp after the start of test 0 falls in exactly one
+//             test. No change in stimulus, reward or the RL_SUMMARY line.
 // 2026-12-04: Comments and messages translated to English. No change in
 //             behaviour, CSV columns or the RL_SUMMARY line.
 // 2026-12-03: Merge of W-09 (PR #11) with RL-11: CSV column order is ...
@@ -65,6 +72,13 @@
 //   +RL_STOP_ON_HIT                        stop at the first test that hits RB-01
 //
 // At the end of simulation one "RL_SUMMARY ..." line is printed for quick grep.
+//
+// Test window (for joining with the oracle file offline, G0 draft section 3):
+//   test t covers [test_start_ns, test_start_ns + sim_time_ns). The window
+//   starts before the start-of-test reset and ends after the tail idle cycles
+//   and the 2 extra cycles the monitor needs; the next test starts at the same
+//   time step. Times are in ns (package timeunit 1ns). An oracle timestamp
+//   before test 0 (the driver's initial reset) belongs to no test.
 
 class fifo_rl_loop_test extends fifo_base_test;
   `uvm_component_utils(fifo_rl_loop_test)
@@ -176,7 +190,7 @@ class fifo_rl_loop_test extends fifo_base_test;
              "det_sb_data", "det_sb_flag", "det_sb_hold",
              "det_sva_bb", "det_sva_gb",
              "agent_seed", "stim_seed", "stim_hash",
-             "cycles", "sim_time_ns", "exit_reason"};
+             "cycles", "test_start_ns", "sim_time_ns", "exit_reason"};
     logger = new();
     if (!logger.open(csv_path, cols))
       `uvm_fatal("RLCSV", {"Cannot open CSV file: ", csv_path, " (does the folder exist?)"})
@@ -290,6 +304,7 @@ class fifo_rl_loop_test extends fifo_base_test;
       $sformatf("%0d", seq.stim_seed),
       $sformatf("%08h", seq.stim_hash),
       $sformatf("%0d", rl_obs.t_cycles),
+      $sformatf("%0d", t0),               // test_start_ns
       $sformatf("%0d", t1 - t0),          // package timeunit = 1ns (-timescale 1ns/1ps)
       (stop_on_hit && hit) ? "stop_on_hit" : "ok"
     };
