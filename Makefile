@@ -1,5 +1,12 @@
 # =============================================================================
 # CHANGE LOG (newest first)
+# 2026-12-10: G0 (protocol §15, §18). RL_PREREG_HASH = auto (default in
+#             config/rl.cfg) is replaced by the output of
+#             scripts/prereg_hash.py (NA if python3 is missing). RL_DUT_ID,
+#             if set, overrides the DUT id derived from RL_RTL. "-dirty" also
+#             checks tools/. Oracle options (RL_EXTRA_SRC, RL_EXTRA_TOPS,
+#             RL_ORACLE_DIR) are supported by run_rl.do only, the campaign
+#             flow (G0 draft §4).
 # 2026-12-04: Comments and printed messages translated to English. No change
 #             in targets, variables or behaviour.
 # 2026-12-03: RL-08/RL-09 (P-4, E-4). RL loop defaults are read from
@@ -67,11 +74,14 @@ empty       :=
 space       := $(empty) $(empty)
 STAMP       ?= $(shell date +%Y%m%d-%H%M%S)
 GIT_COMMIT  := $(or $(shell git rev-parse --short=12 HEAD 2>/dev/null),NA)
-GIT_DIRTY   := $(shell git status --porcelain --untracked-files=no -- rtl uvm scripts config run_rl.do Makefile 2>/dev/null)
+GIT_DIRTY   := $(shell git status --porcelain --untracked-files=no -- rtl uvm scripts config tools run_rl.do Makefile 2>/dev/null)
 GIT_REV     := $(GIT_COMMIT)$(if $(GIT_DIRTY),-dirty)
 VLOG_VER    := $(or $(shell $(VLOG) -version 2>/dev/null | awk '{for(i=1;i<NF;i++) if($$i=="vlog"){print $$(i+1); exit}}'),NA)
 SIM_VERSION := questa-$(VLOG_VER)-$(shell uname -s | tr A-Z a-z)
-DUT_ID      := $(basename $(notdir $(RL_RTL)))$(subst $(space),,$(foreach d,$(RL_DEFINES),+$(d)))
+DUT_ID      := $(or $(RL_DUT_ID),$(basename $(notdir $(RL_RTL)))$(subst $(space),,$(foreach d,$(RL_DEFINES),+$(d))))
+ifeq ($(strip $(RL_PREREG_HASH)),auto)
+override RL_PREREG_HASH := $(or $(shell python3 scripts/prereg_hash.py 2>/dev/null),NA)
+endif
 RL_RUN_ID    = $(RL_TAG)_$(STAMP)
 RUNS_HDR     = run_id,git_commit,simulator_version,prereg_hash,dut_id,policy,reward,seed,tests,txn,ucb_c,eps,watchdog_ns,load_wall_s,run_wall_s,status,csv_path
 
