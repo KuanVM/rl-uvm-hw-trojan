@@ -10,6 +10,7 @@
 
 | Date | Change |
 |---|---|
+| 2026-12-10 | RL-06 done (daily log 2026-12-10); ISSUE-013 resolved; ISSUE-015…018 added (018 resolved); §1.3 updated (RL-06, RL-11, reward v0.2, oracle plumbing PR #21). |
 | 2026-12-03 | Issues 008, 011, 012, 014 resolved, 013 partly; protocol v0.3.2 (§11, §17); FIFO G0 draft `docs/prereg/fifo_g0_draft.md`. |
 | 2026-12-03 | Reading queue worked through (lit review v0.4 §12); knowledge-exposure log §I entry. |
 | 2026-11-26 | Completion criteria added (scope §17); §1.2 row added. |
@@ -96,12 +97,13 @@
 | Work package | Owner | Status | Due date | Evidence / link |
 |---|---|---|---|---|
 | RL loop infrastructure (knobs, knob seq, bandit, RL observer, CSV logger) | Đức | Done (PR #1); ported 2026-11-16 (PR #2); 2026-11-25 `det_sb_flag`/`det_sb_hold` filled again (PR #3) | | §A 2026-10-24, 2026-11-16, 2026-11-25 |
-| RB-01 matrix re-run on one machine (Linux 2021.2) and one π₀; per-seed stats in `rl_summary.py` (ISSUE-013, **P-4**) | Đức (proposed) | Not started (RL-06); results of 2026-10-24 not comparable | 2026-12-04 | §A 2026-10-24 |
-| Reward v0.2: **R-1** count-based novelty, **R-2** rare-bin term, **R-3** detector term, **R-4** normalized components logged | Đức (proposed) | Not started (RL-01/02/03), after W-09 and W-10 | | Scope §16.2 |
+| RB-01 matrix re-run on one machine (Linux 2021.2) and one π₀; per-seed stats in `rl_summary.py` (ISSUE-013, **P-4**) | Đức (plan, scripts), Quân (run) | Done 2026-12-10 (RL-06): 90/90 runs ok, CRN passed | 2026-12-12 | §A 2026-12-10; PR #14, #18 |
+| Reward v0.2: **R-1** count-based novelty, **R-2** rare-bin term, **R-3** detector term, **R-4** normalized components logged | Đức | Design note in review (RL-01/02/03) | Code 2026-12-17 | PR #19; scope §16.2 |
 | Policy selection on pseudo-targets: UCB1, ε-greedy, **A-1** Thompson sampling, **A-2** discounted/sliding-window UCB; with **P-5** tuning-budget parity | Đức (proposed) | Not started (RL-04/05) | | Scope §16.3 |
-| **E-1** Separate RNG streams for agent and stimulus (common random numbers) | Đức (proposed) | Not started (RL-11) | | Scope §16.4 |
+| **E-1** Separate RNG streams for agent and stimulus (common random numbers) | Đức | Done 2026-12-04 (RL-11); CRN check passed in RL-06 | | PR #13; scope §16.4 |
 | **P-4** Provenance columns (`git_commit`, `simulator_version`, `prereg_hash`, reward components) and one config source for N, B, seeds | Đức (proposed) | Done 2026-12-03 (PR #7, Đức) | 2026-12-03 | PR #7 |
-| **E-4** Measured cost per test and simulation speed; compute worksheet | Đức (proposed) | Measured 2026-12-03: ≈ 9,400 cycles/s, ≈ 4.9 ms/test at N = 40 | 2026-12-03 | Protocol §17 |
+| **E-4** Measured cost per test and simulation speed; compute worksheet | Đức (proposed) | Measured 2026-12-03: ≈ 9,400 cycles/s, ≈ 4.9 ms/test at N = 40; RL-06 2026-12-10: 3.1–4.4 ms/test, 2.4–2.7 s load per run | 2026-12-03 | Protocol §17; §A 2026-12-10 |
+| **P-3** Oracle plumbing: `test_start_ns`, offline join, oracle audit in CI, automatic `prereg_hash` | Đức (`test_start_ns`), Quân (rest) | Done: PR #17 (2026-12-08); PR #21 (2026-12-10, in review); self-test passed | | G0 draft §3; `uvm/doc/rl/oracle_interface.md` |
 | Design note M1/M2 and action space: **A-3** LinUCB, **A-4** factored per-knob bandit, **A-5** episodic MDP without reset | Đức (proposed) | Not started (RL-10/12) | G0 draft | Scope §16.3 |
 | Baselines **B2** (knob-space black-box optimizer) and **B3** (coverage-guided sequence fuzzer), tuned with the same budget (claim S2) | Unassigned | Not started (RL-13) | before G2 | Scope §10; protocol §8 |
 | **R-5** GB structural-progress extractor (Q1 mechanism) | Unassigned | Not started; Q1 only | after G2 | Scope §6.2, §16.2 |
@@ -173,6 +175,61 @@ Order: Red joins → clean hosts → spec and handwritten suite per DUT (Blue) �
 
 ### Open issues and next action
 - `[issue] -> [specific next action + owner]`
+
+---
+
+## 2026-12-10 - RL-06: RB-01 loop check at 30 seeds on Linux; oracle plumbing self-test
+
+**Author:** Quân  
+**Time spent:** `[hours]`  
+**Phase:** baseline / documentation
+
+Loop check on a pseudo-target (RB-01). **Not a research result** (protocol §13.5).
+
+### Goal for today
+- [x] Run RL-06 exactly as fixed in `uvm/doc/rl/rl06_plan.md` before the run (PR #18).
+- [x] Implement and self-test the oracle plumbing of G0 draft §3.
+
+### Work completed
+- RL-06: fixed (A0), random, ucb1 (c = 1.0) × seeds 1–30, B = 200, N = 40, reward `binary`, DUT `sync_fifo_clean`, `main` @ `00840c1a1923` with a clean tree, Questa 2021.2_1 Linux. 90/90 runs `ok`; no rerun needed (plan §4.1).
+- Oracle plumbing (PR #21): `run_rl.do` options `RL_EXTRA_SRC`, `RL_EXTRA_TOPS`, `RL_ORACLE_DIR`, `RL_DUT_ID`; `scripts/oracle_join.py`, `scripts/oracle_audit.py` (CI), `scripts/prereg_hash.py`; self-test oracle on a spec event in `tools/oracle_selftest/`.
+
+### Commands executed
+```bash
+vsim -c -do 'set RL_POLICIES {fixed random ucb1}; set RL_SEEDS {1 2 ... 30}; set RL_TESTS 200; set RL_TXN 40; set RL_REWARD binary; set RL_DIR results/rl06; do run_rl.do'
+grep -c ',ok,' results/rl06/runs.csv
+python3 scripts/crn_check.py results/rl06
+python3 scripts/rl_summary.py results/rl06
+python3 scripts/rl_paired.py results/rl06 --pairs ucb1:random,ucb1:fixed,random:fixed
+# oracle self-test (branch g0/oracle-plumbing)
+vsim -c -do 'set RL_POLICIES {fixed random ucb1}; set RL_SEEDS {1 2 3}; set RL_EXTRA_SRC tools/oracle_selftest/selftest_oracle.sv; set RL_EXTRA_TOPS selftest_oracle_bind; set RL_ORACLE_DIR results/selftest_oracle; set RL_DIR results/selftest_rl; do run_rl.do'
+python3 scripts/oracle_join.py results/selftest_rl results/selftest_oracle results/selftest_joined
+python3 tools/oracle_selftest/check_selftest.py results/selftest_joined
+```
+
+### Files created or changed
+| Path | Change | Commit/hash |
+|---|---|---|
+| `results/rl06/` | 90 CSV + logs + `runs.csv` (not tracked; archived as `rl06_00840c1.zip`) | `00840c1` |
+| `run_rl.do`, `config/rl.cfg`, `Makefile`, `scripts/oracle_*.py`, `scripts/prereg_hash.py`, `config/prereg_files.txt`, `tools/oracle_selftest/`, `.github/workflows/oracle_audit.yml`, `uvm/doc/rl/oracle_interface.md` | Oracle plumbing, audit, prereg hash | `642b892` (PR #21) |
+
+### Observations
+- `grep -c ',ok,'` = 90. CRN check: 1,780 same-seed same-arm pairs, 0 differ; 16,220 different-arm pairs, 0 with the same `stim_hash`. All 18,000 test rows carry one commit, one simulator version and identical `policy_params`; `cycles` = 46 in every row.
+- Hit tests out of 200 (paired by seed, 30 seeds): ucb1 − random = +2.37 (7.47 vs 5.10), 95 % bootstrap CI [+0.93, +3.87], 20 better / 7 worse / 3 tied, sign-flip p = 0.0034; ucb1 − fixed = +7.47 [+6.20, +8.87]; random − fixed = +5.10 [+4.33, +5.87]. Time to first hit (RMST), ucb1 − random: −1.17 tests, CI [−16.2, +13.1], p = 0.88. `fixed` (A0) never hit RB-01.
+- Only A1_WR_HEAVY (245/1,507 selections) and A4_LONG_BURST (131/1,338) hit RB-01; A7 once; the other seven arms never. UCB1 chose A1 885 times, A4 713 times, about 550 times each other arm: c = 1 is close to round-robin on the other arms.
+- Per-seed spread of hit tests: ucb1 1–19, random 1–9 (input for RL-04/05 and E-2).
+- Clean DUT: 0 events in every detector column over 18,000 tests and 828,000 cycles (G0 draft §2.3).
+- Cost: 3.1–4.4 ms per test (run phase), 2.4–2.7 s design load per run.
+- Oracle self-test: 9/9 runs ok, 1,800 tests, 40 activations, 0 mismatches between `trojan_activated_oracle` and `rb01_hit`; CSVs identical to `results/rl06` for seeds 1–3. An `RL_ORACLE_DIR` inside `RL_DIR` is refused. The G0 draft §3 grep fails on comments of `fifo_rl_test.sv` (ISSUE-017); replaced by `scripts/oracle_audit.py`.
+
+### Evidence
+- Result comment: PR #18 (2026-12-10). Archive: `rl06_00840c1.zip` (183 files).
+- Oracle interface and self-test: `uvm/doc/rl/oracle_interface.md` §5.
+
+### Open issues and next action
+- Reward v0.2 (PR #19), then policy selection RL-04/05 sized from the RL-06 spread -> Đức.
+- ISSUE-015, ISSUE-016 fixed with reward v0.2 -> Đức.
+- Recruit Red; onboarding guide drafted -> Quân.
 
 ---
 
@@ -482,8 +539,12 @@ Status: **accepted** = required by advisor or already agreed; **proposed** = awa
 | ISSUE-010 | 2026-11-16 | High | Scoreboard | `fifo_scoreboard` gates reads on the DUT's sampled `empty` (`rd_en && !item.empty`) instead of its own occupancy. Old plan §3.8 requires the model never to trust DUT flags. A Trojan that corrupts `empty` can therefore steer the model | Resolved 2026-11-25: reads and writes accepted from the model's own occupancy |
 | ISSUE-011 | 2026-11-16 | High | Assertion | A02–A06 and A08–A10 in `fifo_assertions.sv` read internal signals (`count`, `wr_ptr`, `rd_ptr`). Scope §7 and old plan §0 count these as white-box (`DET-INT`, GB only). Only A01 and A07 are interface-only. Internal names may also differ in Trojan RTL | Resolved 2026-12-03: assertions split into BB (A01, A07, A11–A14) and GB (A02–A06, A08–A10); RL CSV `det_sva_bb` / `det_sva_gb` (FIFO plan v1.3 §5) |
 | ISSUE-012 | 2026-11-16 | Medium | Protocol | Two different documents are labelled "FIFO plan v1.1": the study plan (`89ae1f3`, deleted from `main`: §0 role, §3.7 knobs, §3.8 scoreboard rules, §4.5 rare-bin register) and the executed handwritten plan (`uvm/doc/`). Scope §8, DEC-006 and ISSUE-003 cite sections that exist only in the old one | Resolved 2026-12-03: FIFO plan v1.3 (`uvm/doc/`) is the plan of record; old §0, §3.7, §3.8, §4.5 merged |
-| ISSUE-013 | 2026-11-16 | Medium | Protocol | Baseline π₀ changed: the new `fifo_seq_item` adds `c_valid_op` (80 % of cycles have `wr_en` or `rd_en`), so A0 and `fifo_test_random` no longer have the distribution used for the 2026-10-24 RB-01 runs. Those runs also used Questa 2024.1, the regression used 2021.2_1 | Partly resolved: provenance columns detect mixing (PR #7, 2026-12-03). Open: re-run RB-01 on one machine (RL-06); π₀ = current `fifo_test_random` distribution (G0 draft §2) |
+| ISSUE-013 | 2026-11-16 | Medium | Protocol | Baseline π₀ changed: the new `fifo_seq_item` adds `c_valid_op` (80 % of cycles have `wr_en` or `rd_en`), so A0 and `fifo_test_random` no longer have the distribution used for the 2026-10-24 RB-01 runs. Those runs also used Questa 2024.1, the regression used 2021.2_1 | Resolved 2026-12-10: provenance columns detect mixing (PR #7); RL-06 re-ran RB-01 on one machine, one commit and one π₀ (§A 2026-12-10); π₀ = current `fifo_test_random` distribution (G0 draft §2.5) |
 | ISSUE-014 | 2026-11-16 | Medium | UVM | Two tops: `tb_top` (SVA bound, 1 ms watchdog, always dumps VCD) and `fifo_top` (no SVA, 100 ms watchdog, `+NODUMP`). RL and handwritten runs therefore use different detector sets | Resolved 2026-11-27 (PR #4): single top `tb_top` with SVA for both flows |
+| ISSUE-015 | 2026-12-09 | Medium | RL loop | The start-of-test reset is credited to the new test: at the first reset cycle the FIFO still holds what the previous test left, so the RL observer marks a reset bin (and every second reset cycle marks bin 38) in `new_coverage_bins`, and cover properties RB08/RB09 can fire, for an occupancy caused by the previous arm (reward note §4.1, PR #19) | Open: fix with reward v0.2 (skip the start-reset samples when marking bins; take the `rb_hits` snapshot after the start reset). Changes the meaning of `new_coverage_bins`; RL-06 is not affected (its reward uses the RB-01 run, cleared by the reset) |
+| ISSUE-016 | 2026-12-10 | Low | RL loop | CSV column `detector_event` holds the number of RB-01 events in the test (`t_rb01_events`), since PR #1; protocol §11 uses `detector_event` for "a detector fired" | Open: rename to `rb01_events` with reward v0.2; `detector_event` then holds D_t |
+| ISSUE-017 | 2026-12-10 | Medium | Protocol | The oracle audit grep of G0 draft §3 fails on the main branch (comments in `fifo_rl_test.sv` document the oracle join) and did not cover every file compiled into the simulation | Resolved 2026-12-10 (PR #21): `scripts/oracle_audit.py` removes comments and scans every testbench source; runs in CI |
+| ISSUE-018 | 2026-12-04 | Medium | UVM | Handwritten tests end with `set_drain_time(this, 50ns)`. The time value crosses from `fifo_pkg` into the precompiled `uvm_pkg`; with `-timescale 1ns/1ps` (Makefile flow) it becomes 50 ps, so the last read is never checked (31/32 reads, "pending read check" warning) and the flags after the last write are not checked (GitHub issue #20, Đức). `regress.sh` compiles without `-timescale` and gets 50 ns: the 35/35 regression is not affected (checked 2026-12-10: 32/32 reads, 0 pending reads) | Resolved 2026-12-10 (PR #23): wait 5 monitor cycles before dropping the objection; `regress.sh` fails a run that ends with a pending read. Regression 35/35 PASS with identical coverage; RL loop output identical |
 | ISSUE-003 | 2026-09-25 | High | Scoreboard | FIFO plan R5 says "process write before read"; wrong if the scoreboard does not gate by flags (empty + both enables → RTL writes only). Rule must gate by sampled `full`/`empty` | Fixed in FIFO plan v1.1 §3.8 |
 | ISSUE-004 | 2026-09-25 | Medium | Assertion | A04/A05 consequents `$stable(ptr) \|\| !flag` can pass vacuously when a read clears the flag; use `full \|=> $stable(wr_ptr)` and `empty \|=> $stable(rd_ptr)` | Fixed in FIFO plan v1.1 §5 |
 | ISSUE-007 | 2026-09-25 | Medium | Assertion | A01 `$rose(rst_n) \|=> (empty && !full)` fails falsely if a write occurs in the reset-release cycle; use `\|->` | Fixed in FIFO plan v1.1 §5 |
