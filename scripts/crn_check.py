@@ -1,6 +1,11 @@
 #!/usr/bin/env python3
 # =============================================================================
 # CHANGE LOG (newest first)
+# 2026-12-11: Reward v0.2 columns: also compare rb01_events (the old
+#             detector_event) and rb_mask; detector_event now means "any
+#             detector fired". Reward columns and new_rare_bins are NOT
+#             compared (they depend on the history of the run, reward v0.2
+#             note section 3). Missing columns are still skipped.
 # 2026-12-04: Comments, docstring and printed messages translated to English.
 #             -h/--help prints the usage. No change in behaviour or exit codes.
 # 2026-12-03: Also compare det_sva_bb, det_sva_gb (new columns from W-09,
@@ -33,10 +38,16 @@ from itertools import combinations
 # Columns that depend only on the test's stimulus and on the DUT state after
 # the reset at the start of the test. (new_coverage_bins and total_bins_hit
 # depend on the history of earlier tests, so they are not compared.)
-DUT_COLS = ("cycles", "sim_time_ns", "rb01_hit", "detector_event", "max_wfull_run",
-            "resets_seen", "resets_injected", "replayed_bursts",
+# The reward columns (reward_total, reward_dC, reward_dR, reward_D,
+# reward_cost, reward_dS) and new_rare_bins depend on the history of the run
+# (m_b counts of earlier tests), so they are NOT compared either (reward v0.2
+# note section 3). rb_mask depends only on the stimulus, because the rare-bin
+# hits of the start-of-test reset are excluded from it.
+# Columns missing from a CSV (older runs) are skipped.
+DUT_COLS = ("cycles", "sim_time_ns", "rb01_hit", "rb01_events", "detector_event",
+            "max_wfull_run", "resets_seen", "resets_injected", "replayed_bursts",
             "det_sb_data", "det_sb_flag", "det_sb_hold",
-            "det_sva_bb", "det_sva_gb")
+            "det_sva_bb", "det_sva_gb", "rb_mask")
 
 
 def expand(args):

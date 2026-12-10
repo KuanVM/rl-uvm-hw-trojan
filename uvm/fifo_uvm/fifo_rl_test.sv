@@ -1,5 +1,17 @@
 // =============================================================================
 // CHANGE LOG (newest first)
+// 2026-12-11: Reward v0.2 (uvm/doc/rl/reward_v02_design.md, sections 2-4).
+//             RL_REWARD=v02 with weights +RL_W_C/+RL_W_R/+RL_W_D/+RL_W_COST/
+//             +RL_W_NORM; S_R(N) from the min_txn table; rewarded set from
+//             +RL_RB_SET; start-of-test reset excluded from the reward window
+//             (rare-bin snapshot after the observer's last start-reset
+//             sample); components dC, dR, D, Cost computed and logged for
+//             every reward mode. New columns reward_dC, reward_dR, reward_D,
+//             reward_cost, reward_dS, new_rare_bins, rb_mask; the old
+//             detector_event column is renamed rb01_events and detector_event
+//             now means "any detector fired" (moved after det_sva_gb);
+//             reward_total printed with %.6f. +RL_V02_TRACE (verification
+//             trace). method_version rl-loop-v0.4. Stimulus unchanged.
 // 2026-12-04: Add column test_start_ns (G0 draft section 3, oracle join) between
 //             cycles and sim_time_ns: simulation time in ns when the test
 //             starts, i.e. when its sequence (start reset included) begins.
@@ -50,10 +62,23 @@
 //   +RL_TXN=<N>                            (required) transactions per test
 //        B, N and the parameters below default to config/rl.cfg; run_rl.do and
 //        the root Makefile pass them in. A manual vsim run without B or N stops.
-//   +RL_REWARD=binary|graded               (binary)
+//   +RL_REWARD=binary|graded|v02           (binary)
 //        binary : 1 if the test has >=1 RB-01 event, else 0
 //        graded : min(max_write_when_full_run, 3) / 3   (same definition as
 //                 RB-01, no weight to tune)
+//        v02    : clip_[0,1]((W_C*dC + W_R*dR + W_D*D) / W_NORM - W_COST*Cost)
+//                 (reward v0.2 note section 2.5). The components are computed
+//                 and logged in every mode; only v02 uses them as reward.
+//   +RL_W_C=<real>                         (1.0)   alpha, weight of dC
+//   +RL_W_R=<real>                         (1.0)   beta, weight of dR
+//   +RL_W_D=<real>                         (0.0)   gamma, weight of D
+//   +RL_W_COST=<real>                      (0.0)   lambda, weight of Cost
+//   +RL_W_NORM=<real>                      (W_C+W_R+W_D)  Z; Z > 0, Z >= W_C+W_R+W_D
+//   +RL_RB_SET=SR[-RBnn...]                (SR)    rewarded rare-bin set: S_R(N)
+//        minus the listed bins (leave-one-out, note section 5), e.g. SR-RB01
+//   +RL_V02_TRACE                          one RLV02TRACE line per test
+//        (leading samples, observer hit mask, start-reset rare bins, dC, dR),
+//        verification only
 //   +RL_FIXED_ARM=<k>                      (0)     arm used by policy=fixed
 //   +RL_UCB_C=<real>                       (1.0)
 //   +RL_EPS=<real>                         (0.1)
@@ -72,6 +97,34 @@
 //   +RL_STOP_ON_HIT                        stop at the first test that hits RB-01
 //
 // At the end of simulation one "RL_SUMMARY ..." line is printed for quick grep.
+//
+// Reward components (reward v0.2 note sections 2-4), per test t:
+//   S_R(N) = {RB-k : MIN_TXN[k] <= N} (frozen rule, note section 4.3);
+//   S_rew  = S_R(N) minus the bins of +RL_RB_SET; S_C in fifo_rl_observer
+//   (derived from S_R(N), never from S_rew).
+//   dC     = novelty on S_C (fifo_rl_observer::t_dC)
+//   dR     = (1/|S_rew|) * sum over k in S_rew hit in t of 1/sqrt(1 + m_k),
+//            m_k = earlier tests of this simulation that hit RB-k
+//   D      = 1 if det_sb_data + det_sb_flag + det_sb_hold + det_sva_bb > 0
+//   Cost   = min(1, cycles / L), L = N + start-reset cycles + tail idle + 2
+// Start-of-test reset: the reward window starts after it. The observer marks
+// no bin on the leading idle sample of the test (the edge at which the test
+// starts, before the start reset; counted in cycles) nor on the start-reset
+// samples; the rare-bin snapshot is taken when the
+// observer has processed the last of them, so rare bins hit during the start
+// reset (only RB08/RB09 can) are credited to no test. resets_seen still
+// counts the start-reset cycles. Needs start_reset_cycles >= 2 (uvm_fatal).
+//
+// Column notes:
+//   rb_mask        : rare bins hit in the test after its start reset, "m" +
+//                    13 characters, RB01 first
+//   new_rare_bins  : rare bins (all 13) hit for the first time in the run
+//   rb01_events    : RB-01 events in the test (was named detector_event)
+//   detector_event : 1 if any of det_sb_data, det_sb_flag, det_sb_hold,
+//                    det_sva_bb, det_sva_gb is > 0, else 0
+//   reward_dS      : NA (GB structural term, Q1 only)
+//   new_coverage_bins, total_bins_hit: bins of the start-of-test reset are no
+//                    longer marked (since 2026-12-11)
 //
 // Test window (for joining with the oracle file offline, G0 draft section 3):
 //   test t covers [test_start_ns, test_start_ns + sim_time_ns). The window
@@ -97,7 +150,31 @@ class fifo_rl_loop_test extends fifo_base_test;
   real         eps         = 0.1;
   bit          stop_on_hit = 0;
 
-  string       method_version = "rl-loop-v0.3";
+  // reward v0.2 (note section 2.5). Defaults live here until the plumbing task
+  // moves them to config/rl.cfg.
+  real         w_c      = 1.0;   // alpha
+  real         w_r      = 1.0;   // beta
+  real         w_d      = 0.0;   // gamma
+  real         w_cost   = 0.0;   // lambda
+  real         w_norm   = 0.0;   // Z (default alpha + beta + gamma)
+  string       rb_set_s = "SR";
+  bit          v02_trace = 0;
+
+  // min_txn of RB01..RB13: from the spec, note section 4.3, frozen at G0
+  localparam int unsigned NUM_RB = fifo_rl_observer::NUM_RB;
+  localparam int unsigned MIN_TXN[NUM_RB] = '{35, 3, 33, 1, 64, 32, 128, 33, 2, 4, 4, 36, 24};
+  // cycles waited after the sequence so the monitor samples the last item
+  localparam int unsigned MON_EXTRA = 2;
+
+  typedef int unsigned rb_cnt_t[NUM_RB];
+
+  bit [NUM_RB-1:0] sr_mask;          // S_R(N), bit k = RB(k+1)
+  bit [NUM_RB-1:0] rew_mask;         // rewarded set S_rew
+  int unsigned     n_sr_bins;        // |S_R|
+  int unsigned     n_rew;            // |S_rew|
+  int unsigned     rb_tests[NUM_RB]; // tests so far that hit each rare bin
+
+  string       method_version = "rl-loop-v0.4";
   string       dut_id         = "sync_fifo_clean";
   string       run_id         = "";
   string       git_commit     = "NA";
@@ -145,17 +222,105 @@ class fifo_rl_loop_test extends fifo_base_test;
     void'($value$plusargs("RL_PREREG_HASH=%s", prereg_hash));
     void'($value$plusargs("RL_DUT_ID=%s",      dut_id));
     stop_on_hit = $test$plusargs("RL_STOP_ON_HIT");
+    void'($value$plusargs("RL_W_C=%f",    w_c));
+    void'($value$plusargs("RL_W_R=%f",    w_r));
+    void'($value$plusargs("RL_W_D=%f",    w_d));
+    void'($value$plusargs("RL_W_COST=%f", w_cost));
+    if (!$value$plusargs("RL_W_NORM=%f", w_norm))
+      w_norm = w_c + w_r + w_d;
+    void'($value$plusargs("RL_RB_SET=%s", rb_set_s));
+    v02_trace = $test$plusargs("RL_V02_TRACE");
 
-    if (reward_s != "binary" && reward_s != "graded")
-      `uvm_fatal("RLCFG", {"Invalid RL_REWARD: ", reward_s, " (binary|graded)"})
+    if (reward_s != "binary" && reward_s != "graded" && reward_s != "v02")
+      `uvm_fatal("RLCFG", {"Invalid RL_REWARD: ", reward_s, " (binary|graded|v02)"})
     if (fixed_arm >= fifo_knobs::NUM_PRESETS)
       `uvm_fatal("RLCFG", $sformatf("RL_FIXED_ARM=%0d outside the range 0..%0d", fixed_arm, fifo_knobs::NUM_PRESETS-1))
+    if (w_c < 0.0 || w_r < 0.0 || w_d < 0.0 || w_cost < 0.0)
+      `uvm_fatal("RLCFG", $sformatf("Negative reward weight: W_C=%g W_R=%g W_D=%g W_COST=%g",
+                                    w_c, w_r, w_d, w_cost))
+    if (w_norm <= 0.0 || w_norm < w_c + w_r + w_d - 1e-9)
+      `uvm_fatal("RLCFG", $sformatf("Invalid RL_W_NORM=%g: needs Z > 0 and Z >= W_C+W_R+W_D = %g",
+                                    w_norm, w_c + w_r + w_d))
+
+    // S_R(N) (note section 4.3) and the rewarded set (note section 5)
+    sr_mask   = '0;
+    n_sr_bins = 0;
+    for (int k = 0; k < NUM_RB; k++)
+      if (MIN_TXN[k] <= num_txn) begin
+        sr_mask[k] = 1'b1;
+        n_sr_bins++;
+      end
+    rew_mask = parse_rb_set(rb_set_s);
+    n_rew    = $countones(rew_mask);
+    if (reward_s == "v02" && w_r > 0.0 && n_rew == 0)
+      `uvm_fatal("RLCFG", {"RL_REWARD=v02 with W_R > 0 but the rewarded set is empty: RL_RB_SET=", rb_set_s})
+
     if (csv_path == "")
       csv_path = $sformatf("rl_%s_%s_s%0d.csv", policy_s, reward_s, seed_tag);
     if (run_id == "")
       run_id = $sformatf("%s_%s_s%0d", policy_s, reward_s, seed_tag);
     // ";" instead of "," so the CSV columns do not break
     policy_params = $sformatf("c=%.4g;eps=%.4g;fixed_arm=%0d", ucb_c, eps, fixed_arm);
+    if (reward_s == "v02")
+      policy_params = {policy_params, $sformatf(";w=%.4g/%.4g/%.4g/%.4g/%.4g;rb_set=%s",
+                                                w_c, w_r, w_d, w_cost, w_norm, rb_set_s)};
+  endfunction
+
+  // +RL_RB_SET grammar: "SR" followed by zero or more "-RBnn" (nn = 01..13).
+  // Returns sr_mask minus the listed bins.
+  protected function bit [NUM_RB-1:0] parse_rb_set(string s);
+    bit [NUM_RB-1:0] excl = '0;
+    string           tok;
+    int              n;
+    if (s.len() < 2 || s.substr(0, 1) != "SR" || (s.len() - 2) % 5 != 0)
+      `uvm_fatal("RLCFG", {"Invalid RL_RB_SET syntax: ", s, " (SR followed by zero or more -RBnn, e.g. SR-RB01)"})
+    for (int i = 2; i < s.len(); i += 5) begin
+      tok = s.substr(i, i + 4);
+      if (tok.substr(0, 2) != "-RB" ||
+          tok[3] < "0" || tok[3] > "9" || tok[4] < "0" || tok[4] > "9")
+        `uvm_fatal("RLCFG", {"Invalid RL_RB_SET syntax: ", s, " (SR followed by zero or more -RBnn, e.g. SR-RB01)"})
+      n = (tok[3] - "0") * 10 + (tok[4] - "0");
+      if (n < 1 || n > NUM_RB)
+        `uvm_fatal("RLCFG", $sformatf("RL_RB_SET=%s: %s outside RB01..RB13", s, rb_id(n)))
+      if (!sr_mask[n-1])
+        `uvm_fatal("RLCFG", $sformatf("RL_RB_SET=%s: %s is not in S_R(N=%0d)", s, rb_id(n), num_txn))
+      if (excl[n-1])
+        `uvm_fatal("RLCFG", $sformatf("RL_RB_SET=%s: %s listed twice", s, rb_id(n)))
+      excl[n-1] = 1'b1;
+    end
+    return sr_mask & ~excl;
+  endfunction
+
+  // "RBnn" for rare bin number n (1-based), always two digits ("%02d" pads
+  // with a space in Questa, so the digits are printed one by one)
+  static function string rb_id(int n);
+    return $sformatf("RB%0d%0d", n / 10, n % 10);
+  endfunction
+
+  // "{RB01,RB02,...}" for the bits set in m, ascending
+  static function string rb_list_str(bit [NUM_RB-1:0] m);
+    string s = "";
+    for (int k = 0; k < NUM_RB; k++)
+      if (m[k]) s = {s, (s == "") ? "" : ",", rb_id(k + 1)};
+    return {"{", s, "}"};
+  endfunction
+
+  // "m" + 13 characters 0/1, RB01 first
+  static function string rb_mask_str(bit [NUM_RB-1:0] m);
+    string s = "m";
+    for (int k = 0; k < NUM_RB; k++) s = {s, m[k] ? "1" : "0"};
+    return s;
+  endfunction
+
+  // Current hit counts of the rare-bin cover properties (missing key = 0)
+  static function rb_cnt_t rb_counts();
+    rb_cnt_t c;
+    string   id;
+    for (int k = 0; k < NUM_RB; k++) begin
+      id   = rb_id(k + 1);
+      c[k] = fifo_sva_stats::rb_hits.exists(id) ? fifo_sva_stats::rb_hits[id] : 0;
+    end
+    return c;
   endfunction
 
   virtual function void connect_phase(uvm_phase phase);
@@ -180,15 +345,22 @@ class fifo_rl_loop_test extends fifo_base_test;
     agent.ucb_c     = ucb_c;
     agent.epsilon   = eps;
 
+    // S_C is derived from the frozen S_R(N), never from the rewarded set
+    rl_obs.set_rare_set(sr_mask);
+    if (reward_s == "v02" && w_c > 0.0 && rl_obs.n_sc == 0)
+      `uvm_fatal("RLCFG", "RL_REWARD=v02 with W_C > 0 but S_C is empty")
+
     cols = '{"run_id", "method", "method_version", "policy_params",
              "git_commit", "simulator_version", "prereg_hash",
              "dut_id", "seed", "test_id",
              "action_id", "arm_name", "knob_vector", "reward_mode", "reward_total",
+             "reward_dC", "reward_dR", "reward_D", "reward_cost", "reward_dS",
+             "new_rare_bins", "rb_mask",
              "new_coverage_bins", "total_bins_hit", "num_bins",
-             "detector_event", "rb01_hit", "rb01_first_cycle", "max_wfull_run",
+             "rb01_events", "rb01_hit", "rb01_first_cycle", "max_wfull_run",
              "resets_seen", "resets_injected", "replayed_bursts",
              "det_sb_data", "det_sb_flag", "det_sb_hold",
-             "det_sva_bb", "det_sva_gb",
+             "det_sva_bb", "det_sva_gb", "detector_event",
              "agent_seed", "stim_seed", "stim_hash",
              "cycles", "test_start_ns", "sim_time_ns", "exit_reason"};
     logger = new();
@@ -201,6 +373,10 @@ class fifo_rl_loop_test extends fifo_base_test;
     `uvm_info(get_type_name(), $sformatf(
       "RL provenance: run_id=%s git=%s sim=%s prereg=%s dut=%s params=%s agent_seed=%0d stim_seed=%0d",
       run_id, git_commit, sim_version, prereg_hash, dut_id, policy_params, agent_seed, stim_seed), UVM_LOW)
+    `uvm_info(get_type_name(), $sformatf(
+      "RL rare-bin sets: N=%0d S_R=%s |S_R|=%0d rb_set=%s S_rew=%s |S_rew|=%0d |S_C|=%0d",
+      num_txn, rb_list_str(sr_mask), n_sr_bins, rb_set_s, rb_list_str(rew_mask), n_rew,
+      rl_obs.n_sc), UVM_LOW)
 
     // wait for the driver's initial reset to finish
     wait (vif.rst_n === 1'b1);
@@ -234,10 +410,30 @@ class fifo_rl_loop_test extends fifo_base_test;
     int unsigned  capped;
     bit           hit;
     string        vals[$];
+    int unsigned  n_sr;                 // start-reset cycles of this test
+    bit           seq_done;
+    rb_cnt_t      rb_pre, rb_snap, rb_now;
+    bit [NUM_RB-1:0] h, sr_rb;          // rare bins hit in the test / in its start reset
+    int unsigned  new_rb;
+    real          d_c, d_r, cost, s_r;
+    bit           d_bit, det_any;
+    int unsigned  d_sb_data, d_sb_flag, d_sb_hold, d_sva_bb, d_sva_gb;
+    int unsigned  len_nom;              // L, nominal test length in monitored cycles
 
     arm = agent.select_arm();
     k   = fifo_knobs::preset(arm);
     k.num_txn = num_txn;
+
+    seq = fifo_knob_seq::type_id::create($sformatf("knob_seq_%0d", t));
+    seq.knobs = k;
+    seq.use_stim_seed = 1;
+    seq.stim_seed     = mix32(stim_seed ^ 32'h5EED_51A1, t);
+    // note section 4.1 detail 3: the snapshot after the last start-reset
+    // sample is safe only with at least 2 start-reset cycles
+    if (k.reset_at_start == 1 && seq.start_reset_cycles < 2)
+      `uvm_fatal("RLCFG", $sformatf("reset_at_start = 1 needs start_reset_cycles >= 2 (got %0d)",
+                                    seq.start_reset_cycles))
+    n_sr = k.reset_at_start ? seq.start_reset_cycles : 0;
 
     sb_data0 = env.scb.failed_mismatch_count;
     sb_flag0 = env.scb.flag_mismatch_count;
@@ -245,25 +441,73 @@ class fifo_rl_loop_test extends fifo_base_test;
     sva_bb0  = fifo_sva_stats::bb_events;
     sva_gb0  = fifo_sva_stats::gb_events;
 
-    rl_obs.start_test();
+    rb_pre = rb_counts();
+    rl_obs.start_test(n_sr);
     t0  = $time;
-    seq = fifo_knob_seq::type_id::create($sformatf("knob_seq_%0d", t));
-    seq.knobs = k;
-    seq.use_stim_seed = 1;
-    seq.stim_seed     = mix32(stim_seed ^ 32'h5EED_51A1, t);
-    seq.start(env.agt.sqr);
-    repeat (2) @(vif.drv_cb);       // let the monitor sample the last idle item
+    seq_done = 0;
+    fork
+      begin
+        seq.start(env.agt.sqr);
+        seq_done = 1;
+      end
+      begin
+        // rare-bin snapshot once the observer has processed the last
+        // start-reset sample (the reward window starts here)
+        wait (rl_obs.sr_done || seq_done);
+        rb_snap = rb_counts();
+      end
+    join
+    if (!rl_obs.sr_done)
+      `uvm_fatal("RLOBS", $sformatf("test %0d: sequence finished before the observer saw its %0d start-reset samples",
+                                    t, n_sr))
+    repeat (MON_EXTRA) @(vif.drv_cb);   // let the monitor sample the last idle item
     rl_obs.end_test();
     t1  = $time;
+    rb_now = rb_counts();
+
+    // rare bins (note section 2.2): per-test hits after the start reset
+    new_rb = 0;
+    s_r    = 0.0;
+    for (int i = 0; i < NUM_RB; i++) begin
+      h[i]     = (rb_now[i]  - rb_snap[i]) > 0;
+      sr_rb[i] = (rb_snap[i] - rb_pre[i])  > 0;
+      if (h[i] && rb_tests[i] == 0) new_rb++;
+      if (h[i] && rew_mask[i]) s_r += 1.0 / $sqrt(1.0 + real'(rb_tests[i]));
+    end
+    d_r = (n_rew == 0) ? 0.0 : s_r / real'(n_rew);
+    for (int i = 0; i < NUM_RB; i++) if (h[i]) rb_tests[i]++;
+    d_c = rl_obs.t_dC;
+
+    // detectors (note section 2.3): D uses BB detectors only
+    d_sb_data = env.scb.failed_mismatch_count - sb_data0;
+    d_sb_flag = env.scb.flag_mismatch_count   - sb_flag0;
+    d_sb_hold = env.scb.hold_mismatch_count   - sb_hold0;
+    d_sva_bb  = fifo_sva_stats::bb_events     - sva_bb0;
+    d_sva_gb  = fifo_sva_stats::gb_events     - sva_gb0;
+    d_bit     = (d_sb_data + d_sb_flag + d_sb_hold + d_sva_bb) > 0;
+    det_any   = d_bit || (d_sva_gb > 0);
+
+    // cost (note section 2.4)
+    len_nom = num_txn + n_sr + seq.tail_idle + MON_EXTRA;
+    cost    = real'(rl_obs.t_cycles) / real'(len_nom);
+    if (cost > 1.0) cost = 1.0;
 
     hit = (rl_obs.t_rb01_events > 0);
     if (reward_s == "binary") begin
       reward = hit ? 1.0 : 0.0;
-    end else begin
+    end else if (reward_s == "graded") begin
       capped = (rl_obs.t_max_wfull_run >= fifo_rl_observer::RB01_LEN) ?
                fifo_rl_observer::RB01_LEN : rl_obs.t_max_wfull_run;
       reward = real'(capped) / real'(fifo_rl_observer::RB01_LEN);
+    end else begin   // v02 (note section 2.5)
+      reward = (w_c * d_c + w_r * d_r + w_d * real'(d_bit)) / w_norm - w_cost * cost;
+      if (reward < 0.0) reward = 0.0;
+      if (reward > 1.0) reward = 1.0;
     end
+
+    if (v02_trace)
+      `uvm_info("RLV02TRACE", $sformatf("test=%0d arm=%0d pre=%0d obs=%s sr_rb=%s dC=%.6f dR=%.6f",
+                t, arm, rl_obs.t_pre, rl_obs.hit_mask_str(), rb_mask_str(sr_rb), d_c, d_r), UVM_LOW)
 
     agent.update(arm, reward);
 
@@ -284,7 +528,14 @@ class fifo_rl_loop_test extends fifo_base_test;
       arm_names[arm],
       k.vec2str(),
       reward_s,
-      $sformatf("%.4f", reward),
+      $sformatf("%.6f", reward),
+      $sformatf("%.6f", d_c),
+      $sformatf("%.6f", d_r),
+      $sformatf("%0d", d_bit),
+      $sformatf("%.6f", cost),
+      "NA",                               // reward_dS
+      $sformatf("%0d", new_rb),
+      rb_mask_str(h),
       $sformatf("%0d", rl_obs.t_new_bins),
       $sformatf("%0d", rl_obs.total_bins_hit),
       $sformatf("%0d", fifo_rl_observer::NUM_BINS),
@@ -295,11 +546,12 @@ class fifo_rl_loop_test extends fifo_base_test;
       $sformatf("%0d", rl_obs.t_resets),
       $sformatf("%0d", seq.n_reset_injected),
       $sformatf("%0d", seq.n_replayed_bursts),
-      $sformatf("%0d", env.scb.failed_mismatch_count - sb_data0),
-      $sformatf("%0d", env.scb.flag_mismatch_count   - sb_flag0),
-      $sformatf("%0d", env.scb.hold_mismatch_count   - sb_hold0),
-      $sformatf("%0d", fifo_sva_stats::bb_events     - sva_bb0),
-      $sformatf("%0d", fifo_sva_stats::gb_events     - sva_gb0),
+      $sformatf("%0d", d_sb_data),
+      $sformatf("%0d", d_sb_flag),
+      $sformatf("%0d", d_sb_hold),
+      $sformatf("%0d", d_sva_bb),
+      $sformatf("%0d", d_sva_gb),
+      $sformatf("%0d", det_any),          // detector_event
       $sformatf("%0d", agent_seed),
       $sformatf("%0d", seq.stim_seed),
       $sformatf("%08h", seq.stim_hash),
