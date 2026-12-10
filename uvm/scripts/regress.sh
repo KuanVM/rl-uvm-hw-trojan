@@ -9,6 +9,7 @@
 #   - no Questa "** Error" line   (simulator errors; SVA failures are UVM_ERRORs
 #     with id SVA_BB / SVA_GB since 2026-12-03)
 #   - the scoreboard printed "SCOREBOARD CHECK PASSED"
+#   - no "pending read check" warning (the last read was checked; issue #20)
 #
 # Outputs (in uvm/fifo_uvm/out/regress/):
 #   <test>_s<seed>.log / .ucdb   per-run log and coverage database
@@ -44,6 +45,7 @@ check_log() {   # $1 = log file ; prints PASS or FAIL(<reason>)
   grep -qE "UVM_FATAL :\s+0$" "$f"        || r+="uvm_fatal "
   grep -qE "^# \*\* Error" "$f"           && r+="sva/sim_error "
   grep -q  "SCOREBOARD CHECK PASSED" "$f" || r+="scoreboard "
+  grep -q  "pending read check" "$f"      && r+="pending_read "
   [ -z "$r" ] && echo "PASS" || echo "FAIL(${r% })"
 }
 
