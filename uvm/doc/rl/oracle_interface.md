@@ -74,7 +74,7 @@ The CSV column `detector_event` holds the number of **RB-01 events** in the test
 
 ## 7. `prereg_hash`
 
-`RL_PREREG_HASH = auto` (default in `config/rl.cfg`) writes into every row the first 16 hex digits of the SHA-256 of `sha256sum` over the files of `config/prereg_files.txt` (`scripts/prereg_hash.py`). Check without the script:
+`RL_PREREG_HASH = auto` (default in `config/rl.cfg`) writes into every row the first 16 hex digits of the SHA-256 of `sha256sum` over the files of `config/prereg_files.txt` (`scripts/prereg_hash.py`). The script reads CRLF as LF, so a Windows checkout with `core.autocrlf = true` gives the same value as Linux. Check without the script, on an LF checkout only (Linux, or Windows with `core.autocrlf = false`):
 
 ```bash
 sha256sum $(grep -v '^#' config/prereg_files.txt | grep .) | sha256sum | cut -c1-16

@@ -1,5 +1,8 @@
 # =============================================================================
 # CHANGE LOG (newest first)
+# 2026-12-11: RL_PREREG_HASH = auto tries python3, then python (in Git Bash
+#             on Windows python3 is the Microsoft Store stub), and keeps the
+#             output only if it is 16 hex digits (review #21).
 # 2026-12-10: G0 (protocol §15, §18). RL_PREREG_HASH = auto (default in
 #             config/rl.cfg) is replaced by the output of
 #             scripts/prereg_hash.py (NA if python3 is missing). RL_DUT_ID,
@@ -80,7 +83,8 @@ VLOG_VER    := $(or $(shell $(VLOG) -version 2>/dev/null | awk '{for(i=1;i<NF;i+
 SIM_VERSION := questa-$(VLOG_VER)-$(shell uname -s | tr A-Z a-z)
 DUT_ID      := $(or $(RL_DUT_ID),$(basename $(notdir $(RL_RTL)))$(subst $(space),,$(foreach d,$(RL_DEFINES),+$(d))))
 ifeq ($(strip $(RL_PREREG_HASH)),auto)
-override RL_PREREG_HASH := $(or $(shell python3 scripts/prereg_hash.py 2>/dev/null),NA)
+PREREG_HASH_PY = $(shell $(1) scripts/prereg_hash.py 2>/dev/null | grep -E '^[0-9a-f]{16}$$')
+override RL_PREREG_HASH := $(or $(call PREREG_HASH_PY,python3),$(call PREREG_HASH_PY,python),NA)
 endif
 RL_RUN_ID    = $(RL_TAG)_$(STAMP)
 RUNS_HDR     = run_id,git_commit,simulator_version,prereg_hash,dut_id,policy,reward,seed,tests,txn,ucb_c,eps,watchdog_ns,load_wall_s,run_wall_s,status,csv_path

@@ -1,6 +1,10 @@
 #!/usr/bin/env python3
 # =============================================================================
 # CHANGE LOG (newest first)
+# 2026-12-11: CRLF is read as LF before hashing (review #21: a Windows
+#             checkout with core.autocrlf = true gave a different hash for the
+#             same commit). The listed files are stored with LF in git, so the
+#             value on an LF checkout does not change.
 # 2026-12-10: Created (G0; protocol §15 "pre-registration hashes match the
 #             artifacts used in each run", §18 "prereg_hash present").
 #             Standard library only.
@@ -10,9 +14,14 @@
 Prints a 16-hex-digit hash of the pre-registration artifacts listed in
 config/prereg_files.txt (run from the repository root). The value is the first
 16 hex digits of the SHA-256 of the text that `sha256sum <files>` prints, so it
-can be checked without this script:
+can be checked without this script on an LF checkout (Linux, or Windows with
+core.autocrlf = false):
 
     sha256sum $(grep -v '^#' config/prereg_files.txt | grep .) | sha256sum | cut -c1-16
+
+Each file is hashed with CRLF read as LF, so a Windows checkout with
+core.autocrlf = true gives the same value as Linux (the one-liner above does
+not normalise and is only valid on an LF checkout).
 
 run_rl.do and the Makefile call this script when RL_PREREG_HASH = auto, and
 write the value into the prereg_hash column of every CSV row and of runs.csv.
@@ -46,7 +55,8 @@ def main(argv):
     for p in files:
         try:
             with open(p, "rb") as f:
-                h = hashlib.sha256(f.read()).hexdigest()
+                # CRLF -> LF: same value on Windows (autocrlf) and Linux
+                h = hashlib.sha256(f.read().replace(b"\r\n", b"\n")).hexdigest()
         except OSError:
             missing.append(p)
             continue
