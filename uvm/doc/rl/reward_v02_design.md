@@ -1,6 +1,6 @@
 # Reward v0.2 for the FIFO RL loop: design note (RL-01…RL-03)
 
-**Status:** draft for review by Quân, then advisor. Code on PR #24. Revised 2026-12-09, 2026-12-10 and 2026-12-23 after the reviews on PR #19 and #24 (§8).
+**Status:** reviewed by Quân and Minh Đức; goes to the advisor with G0. Code on PR #24. Revised 2026-12-09, 2026-12-10 and 2026-12-23 after the reviews on PR #19 and #24 (§8).
 **Owner:** Minh Đức (Blue: knobs, agent, rewards; DEC-017).
 **Written from:** scope `docs/01` §6.1, §6.3, §8, §9.3, §16.2 (R-1…R-4); protocol `docs/03` §11, §13.5, §14; FIFO plan v1.3 §4.5; the current code on `main` @ `f72416a` (the code facts of round 3 rechecked on `main` @ `00840c1`). No Trojan exists and none was read (knowledge-exposure log: nothing to add).
 **Target:** frozen as G0 item 6 (`docs/prereg/fifo_g0_draft.md` §2.6). Code due 2026-12-17.
@@ -78,7 +78,7 @@ with α, β, γ, λ ≥ 0, `Z > 0` and `Z ≥ α + β + γ`. By default `Z = α 
 
 Only ratios of α, β, γ matter: multiplying them and `Z` by the same factor gives the same reward.
 
-- **γ = 0.** A detection can only follow an activation, so D carries no information before the first activation, which is the primary metric (scope §11). Scope §9.3 and R-3 include γ·D, so this is a deviation from the scope: Quân records it as a DEC for the advisor.
+- **γ = 0.** A detection can only follow an activation, so D carries no information before the first activation, which is the primary metric (scope §11). Scope §9.3 and R-3 include γ·D, so this is a deviation from the scope: decided by the team, Quân records it as DEC-019 for the advisor.
 - **λ = 0** (§4.2).
 
 The G0 configuration (item 6) is therefore α = 1, β = ρ, γ = 0, λ = 0, Z = 1 + ρ:
@@ -231,10 +231,10 @@ Two details are open: the aggregation (sum over hit bins, as above, or the **max
 
 - **Aggregation: chosen on pseudo-targets, before G0, by leave-one-out.** Targets: the rare bins of `S_R(N)` with enough hits in a pilot at the frozen N. RB-08 is excluded (§4.3); RB-11, RB-13, RB-06 and RB-12 may also be too rare with the 10 presets. The pilot (policy, seeds, B) and the hit threshold are written in the RL-04/05 plan before the pilot is run. For each target RB-k: the rewarded set is `S_R(N) \ {RB-k}` (`RL_RB_SET`), `S_C` is unchanged (§4.6), so the reward carries no signal of RB-k. Run the loop and measure the first test that hits RB-k. Without this, the reward contains the target and the check is circular. The same rule applies to any further RB-01 loop check with a v0.2 reward.
 - **ρ: formula, grid, selection rule and budget frozen at G0 (item 6); values selected on the dev split (item 8).** ρ is not tuned on pseudo-targets: they are spec rare bins of the same family as `S_R`, so they would bias the choice toward large ρ.
-  - **Option A (proposed).** RL-04/05 runs before G0, on pseudo-targets, with ρ = 1, and selects the policy family and its exploration parameter c* (c for the UCB variants, the corresponding parameter for Thompson sampling). On dev: ρ ∈ {0.5, 1, 2} × c ∈ {c*/2, c*, 2c*}, 9 configurations.
+  - **Option A (the plan).** RL-04/05 runs before G0, on pseudo-targets, with ρ = 1, and selects the policy family and its exploration parameter c* (c for the UCB variants, the corresponding parameter for Thompson sampling). On dev: ρ ∈ {0.5, 1, 2} × c ∈ {c*/2, c*, 2c*}, 9 configurations.
   - **Option B (fallback, written into G0 now).** If the dev budget cannot cover 9 configurations: c* is frozen and only ρ is tuned (3 configurations). G0 states that this favours ρ = 1, the value c* was selected with.
   - The tuning budget is the same for every method that has hyperparameters (P-5) and is written in G0 as numbers (configurations × dev seeds). The selection rule (for example best median time to first activation on dev, with a fixed tie-break) is written in G0.
-  - Whether ρ = 0 (β = 0) is a tuning candidate is open for the advisor (§7 question 1): excluding it keeps A-noR meaningful, because tuning cannot then select the ablation as the main method; including it is more neutral.
+  - ρ = 0 (β = 0) is **not** a tuning candidate (decided 2026-12-23). This keeps A-noR meaningful, because tuning cannot then select the ablation as the main method. Including it would be more neutral, so G0 states the exclusion and its reason.
   - Until G0 item 8, every run that needs a v0.2 reward uses ρ = 1, untuned.
 
 ## 6. Implementation plan (after review)
@@ -245,7 +245,7 @@ Two details are open: the aggregation (sum over hit bins, as above, or the **max
 | `fifo_rl_test.sv` | wait for the observer event (fork with `seq.start`), then `rb_hits` snapshot; `uvm_fatal` if `reset_at_start = 1` and `start_reset_cycles < 2`; `S_R(N)` from the min_txn table and `RL_TXN`; rewarded set from `RL_RB_SET` (default `S_R(N)`); ΔR, D, Cost, `r_t`; new columns, `rb_mask` with prefix `m`; `reward_mode = v02`; weight plusargs |
 | `config/rl.cfg`, `run_rl.do`, `Makefile` | `RL_REWARD v02`, `RL_W_C`, `RL_W_R`, `RL_W_D`, `RL_W_COST`, `RL_W_NORM` (`Z`, default α + β + γ), `RL_RB_SET` |
 | `scripts/rl_summary.py` | mean of each component per policy |
-| `docs/` (Quân) | `docs/03` §11: the new columns and `test_start_ns`; `docs/04`: ISSUE on `new_coverage_bins` (§4.1); G0 §2.6 (item 6: formula, options A and B, RB-08 statement, ablation convention, A-γ and A-λ not applicable) and §3 (oracle window unchanged by the start-reset rule); DEC for γ = 0 (deviation from scope §9.3) |
+| `docs/` (Quân) | `docs/03` §11: the new columns and `test_start_ns`; `docs/04`: ISSUE on `new_coverage_bins` (§4.1); G0 §2.6 (item 6: formula, options A and B, RB-08 statement, ablation convention, A-γ and A-λ not applicable) and §3 (oracle window unchanged by the start-reset rule); DEC-019 for γ = 0 (deviation from scope §9.3) |
 
 Checks before merging:
 
@@ -260,12 +260,14 @@ Checks before merging:
 
 ## 7. Open questions
 
-For the advisor:
-
-1. **ρ = 0 as a tuning candidate (§5).** Exclude it (A-noR stays meaningful) or include it (more neutral)?
-2. **γ = 0 (§2.5).** Deviation from scope §9.3 and R-3, recorded as a DEC by Quân.
+None. The two questions of round 4 are decided by the team (2026-12-23) and reported to the advisor with G0: ρ = 0 is not a tuning candidate (§5), and γ = 0 is a deviation from scope §9.3 and R-3, to be recorded as DEC-019 (§2.5).
 
 ## 8. Changes after review
+
+### Round 5 (2026-12-23, decisions on the two remaining questions)
+
+1. ρ = 0 is excluded from the tuning grid; option A is the plan and option B the fallback (§5).
+2. γ = 0 is decided and will be recorded as DEC-019 (§2.5, §6). No question is left in §7.
 
 ### Round 4 (2026-12-23, answers to the round-3 questions and review of PR #24)
 
