@@ -1,6 +1,10 @@
 #!/usr/bin/env python3
 # =============================================================================
 # CHANGE LOG (newest first)
+# 2026-12-23: CSVs without rb01_events (method_version up to rl-loop-v0.3) hold
+#             the RB-01 event count in detector_event: it is read as
+#             rb01_events, so old and new CSVs can be compared. A column
+#             missing from either CSV is skipped (before: only from the first).
 # 2026-12-11: Reward v0.2 columns: also compare rb01_events (the old
 #             detector_event) and rb_mask; detector_event now means "any
 #             detector fired". Reward columns and new_rare_bins are NOT
@@ -72,6 +76,9 @@ def main(args):
         if not rows or "stim_hash" not in rows[0]:
             print(f"Skipped {p}: empty or no stim_hash column (written before RL-11)")
             continue
+        if "rb01_events" not in rows[0]:
+            for r in rows:
+                r["rb01_events"] = r.pop("detector_event")
         n_runs += 1
         seen = set()
         for r in rows:
@@ -91,12 +98,12 @@ def main(args):
             if a["action_id"] == b["action_id"]:
                 same_arm += 1
                 diffs = [c for c in ("stim_hash",) + DUT_COLS
-                         if c in a and a[c] != b.get(c)]
+                         if c in a and c in b and a[c] != b[c]]
                 if diffs:
                     same_arm_bad += 1
                     if len(bad_examples) < 5:
                         bad_examples.append((ra, rb, a["test_id"], a["arm_name"],
-                                             {c: (a[c], b.get(c)) for c in diffs}))
+                                             {c: (a[c], b[c]) for c in diffs}))
             else:
                 diff_arm += 1
                 if a["stim_hash"] == b["stim_hash"]:

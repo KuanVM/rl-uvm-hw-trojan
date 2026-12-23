@@ -1,5 +1,10 @@
 // =============================================================================
 // CHANGE LOG (newest first)
+// 2026-12-23: Review #24. detector_event uses the black-box detectors only
+//             (det_sva_gb excluded, protocol section 11); new column
+//             observability_setting (BB). RL_REWARD=v02 with W_C = 0 or
+//             W_R = 0 (ablation) stops unless +RL_W_NORM is given. The weights
+//             and RL_RB_SET now come from config/rl.cfg.
 // 2026-12-11: Reward v0.2 (uvm/doc/rl/reward_v02_design.md, sections 2-4).
 //             RL_REWARD=v02 with weights +RL_W_C/+RL_W_R/+RL_W_D/+RL_W_COST/
 //             +RL_W_NORM; S_R(N) from the min_txn table; rewarded set from
@@ -74,6 +79,8 @@
 //   +RL_W_D=<real>                         (0.0)   gamma, weight of D
 //   +RL_W_COST=<real>                      (0.0)   lambda, weight of Cost
 //   +RL_W_NORM=<real>                      (W_C+W_R+W_D)  Z; Z > 0, Z >= W_C+W_R+W_D
+//        required for v02 when W_C = 0 or W_R = 0: an ablation keeps the Z of
+//        the full configuration (note section 4.4)
 //   +RL_RB_SET=SR[-RBnn...]                (SR)    rewarded rare-bin set: S_R(N)
 //        minus the listed bins (leave-one-out, note section 5), e.g. SR-RB01
 //   +RL_V02_TRACE                          one RLV02TRACE line per test
@@ -120,8 +127,10 @@
 //                    13 characters, RB01 first
 //   new_rare_bins  : rare bins (all 13) hit for the first time in the run
 //   rb01_events    : RB-01 events in the test (was named detector_event)
+//   observability_setting : BB (this loop has no GB mode)
 //   detector_event : 1 if any of det_sb_data, det_sb_flag, det_sb_hold,
-//                    det_sva_bb, det_sva_gb is > 0, else 0
+//                    det_sva_bb is > 0, else 0 (BB detectors only: det_sva_gb
+//                    is logged in its own column)
 //   reward_dS      : NA (GB structural term, Q1 only)
 //   new_coverage_bins, total_bins_hit: bins of the start-of-test reset are no
 //                    longer marked (since 2026-12-11)
@@ -150,8 +159,7 @@ class fifo_rl_loop_test extends fifo_base_test;
   real         eps         = 0.1;
   bit          stop_on_hit = 0;
 
-  // reward v0.2 (note section 2.5). Defaults live here until the plumbing task
-  // moves them to config/rl.cfg.
+  // reward v0.2 (note section 2.5); run_rl.do and make pass config/rl.cfg
   real         w_c      = 1.0;   // alpha
   real         w_r      = 1.0;   // beta
   real         w_d      = 0.0;   // gamma
@@ -226,8 +234,11 @@ class fifo_rl_loop_test extends fifo_base_test;
     void'($value$plusargs("RL_W_R=%f",    w_r));
     void'($value$plusargs("RL_W_D=%f",    w_d));
     void'($value$plusargs("RL_W_COST=%f", w_cost));
-    if (!$value$plusargs("RL_W_NORM=%f", w_norm))
+    if (!$value$plusargs("RL_W_NORM=%f", w_norm)) begin
+      if (reward_s == "v02" && (w_c == 0.0 || w_r == 0.0))
+        `uvm_fatal("RLCFG", "RL_REWARD=v02 with W_C = 0 or W_R = 0 needs RL_W_NORM (the Z of the full configuration)")
       w_norm = w_c + w_r + w_d;
+    end
     void'($value$plusargs("RL_RB_SET=%s", rb_set_s));
     v02_trace = $test$plusargs("RL_V02_TRACE");
 
@@ -352,7 +363,7 @@ class fifo_rl_loop_test extends fifo_base_test;
 
     cols = '{"run_id", "method", "method_version", "policy_params",
              "git_commit", "simulator_version", "prereg_hash",
-             "dut_id", "seed", "test_id",
+             "dut_id", "observability_setting", "seed", "test_id",
              "action_id", "arm_name", "knob_vector", "reward_mode", "reward_total",
              "reward_dC", "reward_dR", "reward_D", "reward_cost", "reward_dS",
              "new_rare_bins", "rb_mask",
@@ -416,7 +427,7 @@ class fifo_rl_loop_test extends fifo_base_test;
     bit [NUM_RB-1:0] h, sr_rb;          // rare bins hit in the test / in its start reset
     int unsigned  new_rb;
     real          d_c, d_r, cost, s_r;
-    bit           d_bit, det_any;
+    bit           d_bit;
     int unsigned  d_sb_data, d_sb_flag, d_sb_hold, d_sva_bb, d_sva_gb;
     int unsigned  len_nom;              // L, nominal test length in monitored cycles
 
@@ -485,7 +496,6 @@ class fifo_rl_loop_test extends fifo_base_test;
     d_sva_bb  = fifo_sva_stats::bb_events     - sva_bb0;
     d_sva_gb  = fifo_sva_stats::gb_events     - sva_gb0;
     d_bit     = (d_sb_data + d_sb_flag + d_sb_hold + d_sva_bb) > 0;
-    det_any   = d_bit || (d_sva_gb > 0);
 
     // cost (note section 2.4)
     len_nom = num_txn + n_sr + seq.tail_idle + MON_EXTRA;
@@ -522,6 +532,7 @@ class fifo_rl_loop_test extends fifo_base_test;
       policy_s, method_version, policy_params,
       git_commit, sim_version, prereg_hash,
       dut_id,
+      "BB",                               // observability_setting
       $sformatf("%0d", seed_tag),
       $sformatf("%0d", t),
       $sformatf("%0d", arm),
@@ -551,7 +562,7 @@ class fifo_rl_loop_test extends fifo_base_test;
       $sformatf("%0d", d_sb_hold),
       $sformatf("%0d", d_sva_bb),
       $sformatf("%0d", d_sva_gb),
-      $sformatf("%0d", det_any),          // detector_event
+      $sformatf("%0d", d_bit),            // detector_event
       $sformatf("%0d", agent_seed),
       $sformatf("%0d", seq.stim_seed),
       $sformatf("%08h", seq.stim_hash),
