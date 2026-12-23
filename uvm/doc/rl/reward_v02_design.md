@@ -1,6 +1,6 @@
 # Reward v0.2 for the FIFO RL loop: design note (RL-01…RL-03)
 
-**Status:** draft for review by Quân, then advisor. No code yet. Revised 2026-12-09 and 2026-12-10 after the reviews on PR #19 (§8).
+**Status:** draft for review by Quân, then advisor. Code on PR #24. Revised 2026-12-09, 2026-12-10 and 2026-12-23 after the reviews on PR #19 and #24 (§8).
 **Owner:** Minh Đức (Blue: knobs, agent, rewards; DEC-017).
 **Written from:** scope `docs/01` §6.1, §6.3, §8, §9.3, §16.2 (R-1…R-4); protocol `docs/03` §11, §13.5, §14; FIFO plan v1.3 §4.5; the current code on `main` @ `f72416a` (the code facts of round 3 rechecked on `main` @ `00840c1`). No Trojan exists and none was read (knowledge-exposure log: nothing to add).
 **Target:** frozen as G0 item 6 (`docs/prereg/fifo_g0_draft.md` §2.6). Code due 2026-12-17.
@@ -56,6 +56,8 @@ D_t = 1  if det_sb_data + det_sb_flag + det_sb_hold + det_sva_bb > 0 in test t, 
 
 BB setting: scoreboard checks and **BB assertions only**. `det_sva_gb` reads DUT internals (`count`, `wr_ptr`, `rd_ptr`) and enters D only in the GB setting, which is labelled separately (scope §6.2, §7). In the G0 configuration γ = 0 (§2.5), so D is logged but does not enter the reward.
 
+The CSV column `detector_event` uses the same black-box detectors, so in the BB setting it equals `reward_D`: `detector_event` is the protocol metric, `reward_D` the reward component. `det_sva_gb` keeps its own column. Reason: with `BUG_COUNT_RW`, 79 of 200 random tests fire only `det_sva_gb` (seed 1, 2026-12-23); counting them would credit a black-box run with a gray-box detection.
+
 ### 2.4 Cost
 
 ```
@@ -101,6 +103,8 @@ New columns per test, after `reward_total`:
 | `new_rare_bins` | number of rare bins hit for the first time in the run |
 | `rb_mask` | rare bins hit in this test, after the start-of-test reset: `m` followed by 13 characters, RB01 first (`m0100…`). The prefix stops pandas and Excel from reading it as a number. |
 
+Other column changes: `observability_setting` = `BB`; the old `detector_event` (number of RB-01 events) is renamed `rb01_events`, and `detector_event` now means "a black-box detector fired" (§2.3). `method_version` is `rl-loop-v0.4`.
+
 `reward_mode` gets a new value `v02`; `binary` and `graded` stay for the RB-01 loop check. The weights go into `policy_params` (`…;w=α/β/γ/λ/Z`), so every row records the reward that produced it. `resets_seen` keeps counting the start-of-test reset cycles: it is a count, not a reward.
 
 `crn_check.py` must **not** compare reward columns: two policies that receive the same stimulus still have different histories `m_b(t)`, so their rewards differ by design.
@@ -123,6 +127,10 @@ The occupancy at the end of test t−1 is caused by the arm chosen for t−1, bu
 2. After the rule, bin 38 comes only from resets injected by `k_reset` (presets A5 and A9). RB08 and RB09 are still earned through injected resets, which is what they mean as arm behaviour.
 3. Snapshot timing: the observer triggers an event when it has processed the **last** start-reset sample. The test waits for this event (forked with `seq.start`) and then takes the `rb_hits` snapshot. RB08/RB09 can only fire at the first edge, so a snapshot at the second sample is one full cycle after their action blocks and before the first edge with `rst_n = 1`, whatever the scheduling-region order. This needs `start_reset_cycles ≥ 2`: if `reset_at_start = 1` and `start_reset_cycles < 2`, the test stops with `uvm_fatal`.
 4. The oracle window does not change (`test_start_ns`, PR #17): an activation during the start reset of test t still counts at test t. The rule changes which test is paid, not when an event is measured.
+
+5. Leading sample: a test starts at a driver clock edge, and the monitor's sample of that same edge reaches the observer after the test has started. Every test window therefore begins with one idle sample (`rst_n = 1`, no write, no read) before the start reset. It is also outside the reward window: no bin is marked and the runs are cleared; it is counted in `cycles` (46 does not change). The observer stops with `uvm_fatal` if there is more than one such sample or if it is not idle. Exactly one was seen in all 1,200 v02 tests on Questa 2021.2. The rule needs a start reset; with `reset_at_start = 0` (used by no preset) the leading sample would be marked.
+
+Measured (random and ucb1, seeds 1–3, B = 200, N = 40): the start reset hits RB09 in 944 and RB08 in 35 of 1,200 tests, and no other rare bin.
 
 The rule changes the semantics of the existing `new_coverage_bins` column; Quân logs the ISSUE in `docs/04`. RL-06 is not affected: its binary reward uses the RB-01 run, which the reset already clears.
 
@@ -173,13 +181,15 @@ Protocol §14 sets each weight to 0 in turn (A-α, A-β, A-γ, A-λ; A-noR = A-�
 | A-γ | not applicable: γ = 0 in the G0 configuration, because D carries no information before the first activation (§2.5) |
 | A-λ | not applicable: Cost is constant for fixed-length tests (§4.2) |
 
-**Convention (agreed in review):** an ablation shares the c and ρ of the main method, sets one weight to 0 and **keeps the denominator `Z = 1 + ρ`**. Removing a term therefore also changes the reward scale. For UCB-type policies, scaling every reward by s is exactly equivalent to c → c/s, so the convention would not matter if each variant had its own tuned c; it matters because c is shared. Thompson sampling with the Bernoulli trick has no parameter that absorbs the scale, which is one more reason to state the convention. G0 states it, and the threats section notes that A-noR (and A-α, §7 question 2) change the reward scale as well as the information.
+**Convention (agreed in review):** an ablation shares the c and ρ of the main method, sets one weight to 0 and **keeps the denominator `Z = 1 + ρ`**. Removing a term therefore also changes the reward scale. For UCB-type policies, scaling every reward by s is exactly equivalent to c → c/s, so the convention would not matter if each variant had its own tuned c; it matters because c is shared. Thompson sampling with the Bernoulli trick has no parameter that absorbs the scale, which is one more reason to state the convention. G0 states it, and the threats section notes that A-noR and A-α change the reward scale as well as the information.
+
+The code enforces the convention: `RL_REWARD = v02` with α = 0 or β = 0 stops with `uvm_fatal` unless `RL_W_NORM` (`Z`) is given.
 
 The informative ablations are therefore A-noR and A-α. A reviewer will ask about A-γ and A-λ; G0 says why they are not applicable before the results exist.
 
 ### 4.5 The reward scale matters for UCB1
 
-The 2026-10-24 loop check (lab notebook §A, entry of 2026-10-24) found UCB1 with c = 1 close to round-robin: the gap between arms was about 0.16, the exploration bonus about 0.73. ΔC and ΔR as defined above are smaller still (typical values well below 0.1 once common bins have saturated). With c = 1, UCB1 will explore almost uniformly. This is a policy question (RL-04/05: Thompson sampling, tuned c, sliding-window UCB), not a reason to inflate the reward.
+The 2026-10-24 loop check (lab notebook §A, entry of 2026-10-24) found UCB1 with c = 1 close to round-robin: the gap between arms was about 0.16, the exploration bonus about 0.73. ΔC and ΔR as defined above are smaller still (typical values well below 0.1 once common bins have saturated). With c = 1, UCB1 explores almost uniformly: 57–63 pulls per arm out of 600 in the v02 runs of 2026-12-23 (10 arms, 3 seeds). This is a policy question (RL-04/05: Thompson sampling, tuned c, sliding-window UCB), not a reason to inflate the reward.
 
 ΔR is not rare under the presets. Quân simulated the knob generator (20 000 tests per preset, N = 40, occupancy-based rare bins only, replay ignored): depending on the arm, 42–99 % of tests hit at least one rare bin, mostly RB02 and RB04, each hit in roughly half of all tests. "Rare" in `S_R` therefore means rare by the spec, not under the arm distribution. The novelty decay handles this: with `|S_R| = 11`, a first hit adds 1/11 ≈ 0.09, a hit after 100 earlier hits about 0.009. It also means that ρ changes the gaps between arms, so ρ and c interact whatever the normalisation and are tuned together (§5).
 
@@ -224,7 +234,7 @@ Two details are open: the aggregation (sum over hit bins, as above, or the **max
   - **Option A (proposed).** RL-04/05 runs before G0, on pseudo-targets, with ρ = 1, and selects the policy family and its exploration parameter c* (c for the UCB variants, the corresponding parameter for Thompson sampling). On dev: ρ ∈ {0.5, 1, 2} × c ∈ {c*/2, c*, 2c*}, 9 configurations.
   - **Option B (fallback, written into G0 now).** If the dev budget cannot cover 9 configurations: c* is frozen and only ρ is tuned (3 configurations). G0 states that this favours ρ = 1, the value c* was selected with.
   - The tuning budget is the same for every method that has hyperparameters (P-5) and is written in G0 as numbers (configurations × dev seeds). The selection rule (for example best median time to first activation on dev, with a fixed tie-break) is written in G0.
-  - Whether ρ = 0 (β = 0) is a tuning candidate is open for the advisor (§7 question 3): excluding it keeps A-noR meaningful, because tuning cannot then select the ablation as the main method; including it is more neutral.
+  - Whether ρ = 0 (β = 0) is a tuning candidate is open for the advisor (§7 question 1): excluding it keeps A-noR meaningful, because tuning cannot then select the ablation as the main method; including it is more neutral.
   - Until G0 item 8, every run that needs a v0.2 reward uses ρ = 1, untuned.
 
 ## 6. Implementation plan (after review)
@@ -250,17 +260,20 @@ Checks before merging:
 
 ## 7. Open questions
 
-For Quân:
-
-1. **`S_C` and leave-one-out (§4.6).** `S_C` is derived from the frozen `S_R(N)`, not from the rewarded set `RL_RB_SET`, so that a leave-one-out run removes RB-k from both terms. Is this what you meant in Q6?
-2. **A-α (§4.4).** Your comment says the convention only matters for A-noR once γ = 0. Protocol §14 also lists A-α, which with the same convention gives ρ·ΔR / (1 + ρ) and changes the scale in the same way. Same convention and the same threats note for A-α?
-
 For the advisor:
 
-3. **ρ = 0 as a tuning candidate (§5).** Exclude it (A-noR stays meaningful) or include it (more neutral)?
-4. **γ = 0 (§2.5).** Deviation from scope §9.3 and R-3, recorded as a DEC by Quân.
+1. **ρ = 0 as a tuning candidate (§5).** Exclude it (A-noR stays meaningful) or include it (more neutral)?
+2. **γ = 0 (§2.5).** Deviation from scope §9.3 and R-3, recorded as a DEC by Quân.
 
 ## 8. Changes after review
+
+### Round 4 (2026-12-23, answers to the round-3 questions and review of PR #24)
+
+1. `S_C` is derived from `S_R(N)`, not from the rewarded set: confirmed (§4.6). A-α uses the same convention and threats note as A-noR: confirmed (§4.4). Both questions are removed from §7.
+2. Leading idle sample of each test: rule added (§4.1, detail 5), with the measured start-reset counts.
+3. `detector_event` uses the black-box detectors only; new column `observability_setting`; `rb01_events` (§2.3, §3).
+4. An ablation without an explicit `Z` stops the run (§4.4).
+5. Measured UCB1 arm counts at c = 1 (§4.5).
 
 ### Round 3 (2026-12-10, Quân's answers to the round-2 questions)
 
