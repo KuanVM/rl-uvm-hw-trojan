@@ -1,5 +1,7 @@
 # =============================================================================
 # CHANGE LOG (newest first)
+# 2026-12-23: RL-04/05: pass RL_TS_SIGMA and RL_DISCOUNT (policies thompson,
+#             ducb) from config/rl.cfg; both shown in the "RL config" line.
 # 2026-12-23: Pass the reward v0.2 weights and RL_RB_SET from config/rl.cfg.
 # 2026-12-10: G0 (draft §3; protocol §15, §18).
 #             - Oracle plumbing for Red (uvm/doc/rl/oracle_interface.md):
@@ -57,6 +59,11 @@
 #   Reward v0.2; ablation A-noR (keeps Z of the full configuration):
 #     vsim -c -do "set RL_REWARD v02; set RL_DIR results/v02; do run_rl.do"
 #     vsim -c -do "set RL_REWARD v02; set RL_W_R 0; set RL_W_NORM 2; set RL_DIR results/v02_noR; do run_rl.do"
+#   Gaussian Thompson sampling; discounted UCB:
+#     vsim -c -do "set RL_POLICIES thompson; set RL_REWARD v02; set RL_TS_SIGMA 0.01; set RL_DIR results/v02_ts_s0.01; do run_rl.do"
+#     vsim -c -do "set RL_POLICIES ducb; set RL_REWARD v02; set RL_UCB_C 0.01; set RL_DISCOUNT 0.99; set RL_DIR results/v02_ducb_c0.01_d0.99; do run_rl.do"
+#   The file tag holds only policy, reward and seed: every configuration (c,
+#   sigma, d, weights, ...) needs its own RL_DIR, else files are overwritten.
 # Output: <RL_DIR>/rl_<policy>_<reward>_s<seed>.csv and .log, <RL_DIR>/runs.csv
 # Summary: python scripts/rl_summary.py <RL_DIR>
 # CRN check (same seed, same arm -> same stimulus): python scripts/crn_check.py <RL_DIR>
@@ -140,7 +147,7 @@ if {[string trim $RL_ORACLE_DIR] ne ""} {
   }
 }
 set STAMP       [clock format [clock seconds] -format %Y%m%d-%H%M%S]
-echo "RL config: policies={$RL_POLICIES} seeds={$RL_SEEDS} B=$RL_TESTS N=$RL_TXN reward=$RL_REWARD c=$RL_UCB_C eps=$RL_EPS dut=$DUT_ID dir=$RL_DIR"
+echo "RL config: policies={$RL_POLICIES} seeds={$RL_SEEDS} B=$RL_TESTS N=$RL_TXN reward=$RL_REWARD c=$RL_UCB_C eps=$RL_EPS sigma=$RL_TS_SIGMA d=$RL_DISCOUNT dut=$DUT_ID dir=$RL_DIR"
 echo "Provenance: git=$GIT_COMMIT sim=$SIM_VERSION prereg=$RL_PREREG_HASH"
 if {"$RL_EXTRA_SRC$RL_EXTRA_TOPS$RL_ORACLE_DIR" ne ""} {
   echo "Oracle plumbing: extra_src={$RL_EXTRA_SRC} extra_tops={$RL_EXTRA_TOPS} oracle_dir={$RL_ORACLE_DIR}"
@@ -190,6 +197,7 @@ foreach p $RL_POLICIES {
       +WATCHDOG_NS=$RL_WATCHDOG_NS \
       +RL_POLICY=$p +RL_REWARD=$RL_REWARD +RL_TESTS=$RL_TESTS +RL_TXN=$RL_TXN +RL_SEED=$s \
       +RL_UCB_C=$RL_UCB_C +RL_EPS=$RL_EPS +RL_FIXED_ARM=$RL_FIXED_ARM \
+      +RL_TS_SIGMA=$RL_TS_SIGMA +RL_DISCOUNT=$RL_DISCOUNT \
       +RL_W_C=$RL_W_C +RL_W_R=$RL_W_R +RL_W_D=$RL_W_D +RL_W_COST=$RL_W_COST {*}$NORM_ARG \
       +RL_RB_SET=$RL_RB_SET \
       +RL_RUN_ID=$run_id +RL_GIT_COMMIT=$GIT_COMMIT +RL_SIM_VERSION=$SIM_VERSION \

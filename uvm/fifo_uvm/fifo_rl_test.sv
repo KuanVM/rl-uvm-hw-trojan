@@ -1,5 +1,9 @@
 // =============================================================================
 // CHANGE LOG (newest first)
+// 2026-12-23: RL-04/05: RL_POLICY thompson and ducb (rl_bandit), parameters
+//             +RL_TS_SIGMA and +RL_DISCOUNT; policy_params gets ";sigma=" for
+//             thompson and ";d=" for ducb only. CSV columns, method_version and
+//             the other policies unchanged.
 // 2026-12-23: Review #24. detector_event uses the black-box detectors only
 //             (det_sva_gb excluded, protocol section 11); new column
 //             observability_setting (BB). RL_REWARD=v02 with W_C = 0 or
@@ -62,7 +66,7 @@
 // =============================================================================
 //
 // Plusargs (default in brackets):
-//   +RL_POLICY=fixed|random|ucb1|egreedy   (ucb1)
+//   +RL_POLICY=fixed|random|ucb1|egreedy|thompson|ducb   (ucb1)
 //   +RL_TESTS=<B>                          (required) tests in the simulation
 //   +RL_TXN=<N>                            (required) transactions per test
 //        B, N and the parameters below default to config/rl.cfg; run_rl.do and
@@ -87,8 +91,12 @@
 //        (leading samples, observer hit mask, start-reset rare bins, dC, dR),
 //        verification only
 //   +RL_FIXED_ARM=<k>                      (0)     arm used by policy=fixed
-//   +RL_UCB_C=<real>                       (1.0)
+//   +RL_UCB_C=<real>                       (1.0)   ucb1 and ducb
 //   +RL_EPS=<real>                         (0.1)
+//   +RL_TS_SIGMA=<real>                    (0.01)  thompson: standard deviation
+//        of one reward; > 0
+//   +RL_DISCOUNT=<real>                    (0.99)  ducb: discount factor per
+//        test; 0 < d <= 1 (d = 1 is ucb1)
 //   +RL_SEED=<int>                         (0)     base seed; written to the CSV
 //   +RL_AGENT_SEED=<int>                   (RL_SEED) RNG stream of the agent
 //   +RL_STIM_SEED=<int>                    (RL_SEED) RNG stream of the stimulus;
@@ -157,6 +165,8 @@ class fifo_rl_loop_test extends fifo_base_test;
   int unsigned stim_seed   = 0;
   real         ucb_c       = 1.0;
   real         eps         = 0.1;
+  real         ts_sigma    = 0.01;
+  real         discount    = 0.99;
   bit          stop_on_hit = 0;
 
   // reward v0.2 (note section 2.5); run_rl.do and make pass config/rl.cfg
@@ -224,6 +234,8 @@ class fifo_rl_loop_test extends fifo_base_test;
     void'($value$plusargs("RL_STIM_SEED=%d",  stim_seed));
     void'($value$plusargs("RL_UCB_C=%f",     ucb_c));
     void'($value$plusargs("RL_EPS=%f",       eps));
+    void'($value$plusargs("RL_TS_SIGMA=%f",  ts_sigma));
+    void'($value$plusargs("RL_DISCOUNT=%f",  discount));
     void'($value$plusargs("RL_RUN_ID=%s",    run_id));
     void'($value$plusargs("RL_GIT_COMMIT=%s",  git_commit));
     void'($value$plusargs("RL_SIM_VERSION=%s", sim_version));
@@ -246,6 +258,10 @@ class fifo_rl_loop_test extends fifo_base_test;
       `uvm_fatal("RLCFG", {"Invalid RL_REWARD: ", reward_s, " (binary|graded|v02)"})
     if (fixed_arm >= fifo_knobs::NUM_PRESETS)
       `uvm_fatal("RLCFG", $sformatf("RL_FIXED_ARM=%0d outside the range 0..%0d", fixed_arm, fifo_knobs::NUM_PRESETS-1))
+    if (ts_sigma <= 0.0)
+      `uvm_fatal("RLCFG", $sformatf("Invalid RL_TS_SIGMA=%g: needs sigma > 0", ts_sigma))
+    if (discount <= 0.0 || discount > 1.0)
+      `uvm_fatal("RLCFG", $sformatf("Invalid RL_DISCOUNT=%g: needs 0 < d <= 1", discount))
     if (w_c < 0.0 || w_r < 0.0 || w_d < 0.0 || w_cost < 0.0)
       `uvm_fatal("RLCFG", $sformatf("Negative reward weight: W_C=%g W_R=%g W_D=%g W_COST=%g",
                                     w_c, w_r, w_d, w_cost))
@@ -272,6 +288,10 @@ class fifo_rl_loop_test extends fifo_base_test;
       run_id = $sformatf("%s_%s_s%0d", policy_s, reward_s, seed_tag);
     // ";" instead of "," so the CSV columns do not break
     policy_params = $sformatf("c=%.4g;eps=%.4g;fixed_arm=%0d", ucb_c, eps, fixed_arm);
+    if (policy_s == "thompson")
+      policy_params = {policy_params, $sformatf(";sigma=%.4g", ts_sigma)};
+    if (policy_s == "ducb")
+      policy_params = {policy_params, $sformatf(";d=%.4g", discount)};
     if (reward_s == "v02")
       policy_params = {policy_params, $sformatf(";w=%.4g/%.4g/%.4g/%.4g/%.4g;rb_set=%s",
                                                 w_c, w_r, w_d, w_cost, w_norm, rb_set_s)};
@@ -355,6 +375,8 @@ class fifo_rl_loop_test extends fifo_base_test;
     agent.fixed_arm = fixed_arm;
     agent.ucb_c     = ucb_c;
     agent.epsilon   = eps;
+    agent.ts_sigma  = ts_sigma;
+    agent.discount  = discount;
 
     // S_C is derived from the frozen S_R(N), never from the rewarded set
     rl_obs.set_rare_set(sr_mask);
