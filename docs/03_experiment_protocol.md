@@ -1,7 +1,7 @@
 # Experiment Protocol: RL-UVM Hardware Trojan Study
 
 > **Document status:** Draft v0.3 (evaluation and interpretation rules added; thresholds are proposals until G0)  
-> **Last updated:** 2026-11-25  
+> **Last updated:** 2026-12-10  
 > **Owner:** `[Name]`  
 > **Repository commit:** `[git commit hash]`  
 > **Companion documents:** `01_scope_threat_model.md` (definitions), `04_lab_notebook.md` (records)
@@ -10,6 +10,7 @@
 
 | Date | Version | Change |
 |---|---|---|
+| 2026-12-10 | v0.3.3 | §11 as implemented: `test_start_ns` (PR #17), automatic `prereg_hash`, oracle columns joined offline by `scripts/oracle_join.py` (PR #21); naming issue of `detector_event` (ISSUE-016). No change to the analysis plan. |
 | 2026-12-03 | v0.3.2 | §11 aligned with the implemented CSV (PR #7, tb/g0-fifo-checkers): wall time is measured per simulation run in `runs.csv`, not per test; `policy_params`, `det_sva_bb`, `det_sva_gb` added. §17 filled with measurements from the Linux simulator. |
 | 2026-11-26 | v0.3.1 | Team decisions DEC-014…017 applied (advisor confirmation pending): B-H adopted (§2 H0b, §7.1, §8, §21), one handwritten suite per DUT added to the G0 package (§4, item 9). |
 | 2026-11-25 | v0.3 | Added smallest effects of interest to the hypotheses (§2); handwritten-suite baseline B-H as a proposal (§7.1, §8); derived quantities: effective rarity, amplification factor, budget-to-50 % speed-up, cost-normalized activation, FPR bound (§12.1); SESOI and equivalence, power and sample size, interpretation categories, qualifiers and invalidating conditions (§13.1–§13.5); claim–evidence map for necessity and superiority (§21); outcome scenarios and what each allows the paper to claim (§22). All thresholds marked *proposed* are frozen only at G0 with advisor sign-off. |
@@ -205,7 +206,9 @@ Use `NA`, never `0`, for event times that did not occur. Oracle columns are join
 - Wall time cannot be measured per test without a DPI-C timer, so `wall_time_s`, `agent_time_s` and `ipc_time_s` are measured **per simulation run** in `<RL_DIR>/runs.csv` (`load_wall_s`, `run_wall_s`, `status`). The bandit runs inside the simulator, so agent and IPC time are part of `run_wall_s` (scope §16.5, X-1).
 - `det_sva_bb` / `det_sva_gb` count assertion failure **events** per test in the black-box and gray-box groups (FIFO plan §5); a failure that persists over consecutive cycles is one event. A black-box result uses `det_sva_bb` only.
 - `det_sb_hold` is the scoreboard check that `data_out` holds without an accepted read.
-- Columns not yet produced (`config_hash`, oracle columns, reward components, rare-bin columns) are added with the reward v0.2 (RL-01…03) and by Red's oracle file.
+- **Update 2026-12-10.** `test_start_ns` (PR #17): start of each test in ns; test t covers `[test_start_ns, test_start_ns + sim_time_ns)`, windows are contiguous. `prereg_hash`: filled automatically from `config/prereg_files.txt` (`scripts/prereg_hash.py`, PR #21). Oracle columns: joined offline by `scripts/oracle_join.py` (PR #21, G0 draft §3) as `trojan_activated_oracle`, `activation_cycle` (cycles from the start of the test, first activation), plus `activation_count` and `activation_time_ns`.
+- The current column `detector_event` holds the number of RB-01 events in the test, not a detector event (ISSUE-016); it is renamed with the reward v0.2, and `detector_event` then means D_t.
+- Columns not yet produced (`config_hash`, `detection_cycle`, reward components, rare-bin columns) are added with the reward v0.2 (RL-01…03).
 
 ---
 

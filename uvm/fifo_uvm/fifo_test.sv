@@ -1,10 +1,26 @@
-// fifo_test: base test and the four regression tests.
+// =============================================================================
+// CHANGE LOG (newest first)
+// 2026-12-10: Issue #20. End of test waits DRAIN_CYCLES clock cycles on the
+//             monitor clocking block (task wait_drain) before dropping the
+//             objection, instead of set_drain_time(this, 50ns). The time value
+//             crossed from fifo_pkg into the precompiled uvm_pkg, and with
+//             "-timescale 1ns/1ps" (Makefile, run_rl.do) it became 50 ps: the
+//             last read was never checked (31/32 reads, "pending read check"
+//             warning). regress.sh compiles without -timescale and got 50 ns,
+//             so the 35/35 regression was not affected.
+// =============================================================================
+// fifo_test: base test and the regression tests.
 
 class fifo_base_test extends uvm_test;
 
   `uvm_component_utils(fifo_base_test)
 
   fifo_env env;
+
+  // End of test: clock cycles to wait after the last item, so that the monitor
+  // samples the last cycle and the scoreboard checks the last read and flags.
+  localparam int DRAIN_CYCLES = 5;
+  virtual fifo_if drain_vif;
 
   function new(string name = "fifo_base_test", uvm_component parent = null);
     super.new(name, parent);
@@ -14,7 +30,16 @@ class fifo_base_test extends uvm_test;
     super.build_phase(phase);
     `uvm_info(get_type_name(), "Executing build_phase: creating fifo_env...", UVM_HIGH)
     env = fifo_env::type_id::create("env", this);
+    if (!uvm_config_db #(virtual fifo_if)::get(this, "", "fifo_vif", drain_vif))
+      if (!uvm_config_db #(virtual fifo_if)::get(this, "", "vif", drain_vif))
+        `uvm_fatal("NOVIF", "Virtual interface 'fifo_vif'/'vif' not found in config_db")
   endfunction : build_phase
+
+  // Wait DRAIN_CYCLES monitor samples (call before drop_objection). Counting
+  // clock cycles does not depend on the timescale of any compilation unit.
+  protected task wait_drain();
+    repeat (DRAIN_CYCLES) @(drain_vif.mon_cb);
+  endtask : wait_drain
 
   virtual function void end_of_elaboration_phase(uvm_phase phase);
     super.end_of_elaboration_phase(phase);
@@ -30,14 +55,13 @@ class fifo_base_test extends uvm_test;
     `uvm_info(get_type_name(), "Starting run_phase...", UVM_LOW)
     phase.raise_objection(this, "Starting fifo_base_sequence in fifo_base_test");
 
-    // Drain time lets the last read reach the scoreboard
-    phase.phase_done.set_drain_time(this, 50ns);
 
     seq = fifo_base_sequence::type_id::create("seq");
     `uvm_info(get_type_name(), "Executing default sequence on env.agt.sqr...", UVM_MEDIUM)
     seq.start(env.agt.sqr);
 
     `uvm_info(get_type_name(), "Sequence finished. Dropping objection...", UVM_LOW)
+    wait_drain();
     phase.drop_objection(this, "Completed fifo_base_sequence in fifo_base_test");
   endtask : run_phase
 
@@ -59,12 +83,12 @@ class fifo_test_reset extends fifo_base_test;
     `uvm_info(get_type_name(), "Starting run_phase: executing fifo_reset_sequence...", UVM_LOW)
     phase.raise_objection(this, "Starting fifo_reset_sequence");
 
-    phase.phase_done.set_drain_time(this, 50ns);
 
     seq = fifo_reset_sequence::type_id::create("seq");
     seq.start(env.agt.sqr);
 
     `uvm_info(get_type_name(), "Reset sequence completed. Dropping objection...", UVM_LOW)
+    wait_drain();
     phase.drop_objection(this, "Completed fifo_reset_sequence");
   endtask : run_phase
 
@@ -87,7 +111,6 @@ class fifo_test_fill_drain extends fifo_base_test;
     `uvm_info(get_type_name(), "Starting run_phase: executing fill followed by drain sequence...", UVM_LOW)
     phase.raise_objection(this, "Starting fifo_test_fill_drain");
 
-    phase.phase_done.set_drain_time(this, 50ns);
 
     `uvm_info(get_type_name(), "Executing fifo_fill_sequence...", UVM_MEDIUM)
     fill_seq = fifo_fill_sequence::type_id::create("fill_seq");
@@ -98,6 +121,7 @@ class fifo_test_fill_drain extends fifo_base_test;
     drain_seq.start(env.agt.sqr);
 
     `uvm_info(get_type_name(), "Fill and drain sequences completed. Dropping objection...", UVM_LOW)
+    wait_drain();
     phase.drop_objection(this, "Completed fifo_test_fill_drain");
   endtask : run_phase
 
@@ -119,12 +143,12 @@ class fifo_test_write_when_full extends fifo_base_test;
     `uvm_info(get_type_name(), "Starting run_phase: executing fifo_write_when_full_sequence...", UVM_LOW)
     phase.raise_objection(this, "Starting fifo_write_when_full_sequence");
 
-    phase.phase_done.set_drain_time(this, 50ns);
 
     seq = fifo_write_when_full_sequence::type_id::create("seq");
     seq.start(env.agt.sqr);
 
     `uvm_info(get_type_name(), "Write-when-full sequence completed. Dropping objection...", UVM_LOW)
+    wait_drain();
     phase.drop_objection(this, "Completed fifo_write_when_full_sequence");
   endtask : run_phase
 
@@ -146,12 +170,12 @@ class fifo_test_random extends fifo_base_test;
     `uvm_info(get_type_name(), "Starting run_phase: executing 2000-item random stress sequence...", UVM_LOW)
     phase.raise_objection(this, "Starting fifo_random_stress_sequence");
 
-    phase.phase_done.set_drain_time(this, 50ns);
 
     seq = fifo_random_stress_sequence::type_id::create("seq");
     seq.start(env.agt.sqr);
 
     `uvm_info(get_type_name(), "Random stress sequence completed. Dropping objection...", UVM_LOW)
+    wait_drain();
     phase.drop_objection(this, "Completed fifo_random_stress_sequence");
   endtask : run_phase
 
@@ -173,9 +197,9 @@ class fifo_test_read_when_empty extends fifo_base_test;
   virtual task run_phase(uvm_phase phase);
     fifo_read_when_empty_sequence seq;
     phase.raise_objection(this, "Starting fifo_read_when_empty_sequence");
-    phase.phase_done.set_drain_time(this, 50ns);
     seq = fifo_read_when_empty_sequence::type_id::create("seq");
     seq.start(env.agt.sqr);
+    wait_drain();
     phase.drop_objection(this, "Completed fifo_read_when_empty_sequence");
   endtask : run_phase
 
@@ -193,9 +217,9 @@ class fifo_test_reset_midway extends fifo_base_test;
   virtual task run_phase(uvm_phase phase);
     fifo_reset_midway_sequence seq;
     phase.raise_objection(this, "Starting fifo_reset_midway_sequence");
-    phase.phase_done.set_drain_time(this, 50ns);
     seq = fifo_reset_midway_sequence::type_id::create("seq");
     seq.start(env.agt.sqr);
+    wait_drain();
     phase.drop_objection(this, "Completed fifo_reset_midway_sequence");
   endtask : run_phase
 
@@ -213,9 +237,9 @@ class fifo_test_rarebin_reach extends fifo_base_test;
   virtual task run_phase(uvm_phase phase);
     fifo_rarebin_reach_sequence seq;
     phase.raise_objection(this, "Starting fifo_rarebin_reach_sequence");
-    phase.phase_done.set_drain_time(this, 50ns);
     seq = fifo_rarebin_reach_sequence::type_id::create("seq");
     seq.start(env.agt.sqr);
+    wait_drain();
     phase.drop_objection(this, "Completed fifo_rarebin_reach_sequence");
   endtask : run_phase
 

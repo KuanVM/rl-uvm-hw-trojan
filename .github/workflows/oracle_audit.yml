@@ -1,0 +1,22 @@
+# Oracle-isolation audit (G0 draft §3, protocol §15, scope §16.1 P-3).
+# The Blue testbench must not refer to the evaluation oracle or to Trojan
+# instrumentation. Also checks that every file of config/prereg_files.txt
+# exists, so prereg_hash can be computed. No simulator needed.
+name: oracle-audit
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.x"
+      - name: Oracle audit (Blue testbench)
+        run: python3 scripts/oracle_audit.py uvm/fifo_uvm
+      - name: Pre-registration file list resolves
+        run: python3 scripts/prereg_hash.py --verbose

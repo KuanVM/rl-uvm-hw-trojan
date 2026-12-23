@@ -1,0 +1,59 @@
+# =============================================================================
+# CHANGE LOG (newest first)
+# 2026-12-10: Created (G0, protocol §15 and §18: prereg_hash in every row).
+#             Candidate list of the FIFO artifacts covered by prereg_hash:
+#             the files of G0 draft §7, plus the RL method files and the
+#             analysis scripts. The final list is fixed at the G0 freeze.
+# =============================================================================
+#
+# One path per line, relative to the repository root. Lines starting with #
+# and empty lines are ignored. The order matters (it is part of the hash).
+# scripts/prereg_hash.py hashes these files; the result is written into the
+# prereg_hash column of every RL CSV row when RL_PREREG_HASH = auto.
+# Independent check with coreutils:
+#   sha256sum $(grep -v '^#' config/prereg_files.txt | grep .) | sha256sum | cut -c1-16
+
+# list itself
+config/prereg_files.txt
+
+# item 1, 9: spec and clean RTL
+rtl/sync_fifo_clean.sv
+uvm/doc/FIFO_VERIFICATION_PLAN.md
+
+# item 2, 3: coverage, rare-bin register, detectors
+uvm/fifo_uvm/fifo_coverage.sv
+uvm/fifo_uvm/fifo_assertions.sv
+uvm/fifo_uvm/fifo_sva_stats.sv
+uvm/fifo_uvm/fifo_scoreboard.sv
+
+# item 4, 5: knobs, pi0, N, B, reset policy
+uvm/fifo_uvm/fifo_knobs.sv
+uvm/fifo_uvm/fifo_knob_seq.sv
+uvm/fifo_uvm/fifo_seq_item.sv
+config/rl.cfg
+
+# item 6: reward and RL method
+uvm/fifo_uvm/fifo_rl_observer.sv
+uvm/fifo_uvm/fifo_rl_test.sv
+uvm/fifo_uvm/rl_bandit.sv
+uvm/fifo_uvm/rl_csv_logger.sv
+run_rl.do
+
+# item 9: handwritten suite and testbench
+uvm/fifo_uvm/fifo_sequence.sv
+uvm/fifo_uvm/fifo_test.sv
+uvm/fifo_uvm/tb_top.sv
+uvm/fifo_uvm/fifo_if.sv
+uvm/fifo_uvm/fifo_driver.sv
+uvm/fifo_uvm/fifo_monitor.sv
+uvm/fifo_uvm/fifo_agent.sv
+uvm/fifo_uvm/fifo_sequencer.sv
+uvm/fifo_uvm/fifo_env.sv
+uvm/fifo_uvm/fifo_pkg.sv
+
+# item 7: analysis
+scripts/crn_check.py
+scripts/rl_summary.py
+scripts/rl_paired.py
+scripts/oracle_join.py
+scripts/oracle_audit.py
