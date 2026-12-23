@@ -1,5 +1,7 @@
 # =============================================================================
 # CHANGE LOG (newest first)
+# 2026-12-23: RL-04/05: pass RL_TS_SIGMA and RL_DISCOUNT (policies thompson,
+#             ducb) from config/rl.cfg.
 # 2026-12-23: Pass the reward v0.2 weights and RL_RB_SET from config/rl.cfg.
 # 2026-12-11: RL_PREREG_HASH = auto tries python3, then python (in Git Bash
 #             on Windows python3 is the Microsoft Store stub), and keeps the
@@ -138,6 +140,7 @@ rl_run:
 	  +RL_POLICY=$(RL_POLICY) +RL_REWARD=$(RL_REWARD) \
 	  +RL_TESTS=$(RL_TESTS) +RL_TXN=$(RL_TXN) +RL_SEED=$(SEED) \
 	  +RL_UCB_C=$(RL_UCB_C) +RL_EPS=$(RL_EPS) +RL_FIXED_ARM=$(RL_FIXED_ARM) \
+	  +RL_TS_SIGMA=$(RL_TS_SIGMA) +RL_DISCOUNT=$(RL_DISCOUNT) \
 	  +RL_W_C=$(RL_W_C) +RL_W_R=$(RL_W_R) +RL_W_D=$(RL_W_D) +RL_W_COST=$(RL_W_COST) \
 	  $(if $(strip $(RL_W_NORM)),+RL_W_NORM=$(RL_W_NORM)) +RL_RB_SET=$(RL_RB_SET) \
 	  +RL_RUN_ID=$(RL_RUN_ID) +RL_GIT_COMMIT=$(GIT_REV) +RL_SIM_VERSION=$(SIM_VERSION) \
