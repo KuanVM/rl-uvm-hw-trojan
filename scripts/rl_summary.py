@@ -1,6 +1,10 @@
 #!/usr/bin/env python3
 # =============================================================================
 # CHANGE LOG (newest first)
+# 2026-12-11: Reward v0.2 columns, per group and only when the columns exist:
+#             mean of each reward component over all tests (total, dC, dR, D,
+#             cost) and the number of tests hitting each rare bin RB01..RB13
+#             (from rb_mask). Older CSVs give the same output as before.
 # 2026-12-04: Comments, docstring and printed messages translated to English.
 #             -h/--help prints the usage. No change in behaviour or output values.
 # 2026-12-03: RL-06 preparation (protocol §13.5: an infrastructure failure must
@@ -43,6 +47,10 @@ from collections import defaultdict
 
 
 PROV_COLS = ("git_commit", "simulator_version", "method_version", "policy_params")
+# reward v0.2 components (column, printed name)
+COMP_COLS = (("reward_total", "total"), ("reward_dC", "dC"), ("reward_dR", "dR"),
+             ("reward_D", "D"), ("reward_cost", "cost"))
+NUM_RB = 13
 
 
 def expand(args):
@@ -87,6 +95,8 @@ def main(paths):
     excluded = defaultdict(list)  # key -> [(seed, run_id, status)]: infrastructure failure, not counted
     no_status = defaultdict(list)  # key -> [seed]: missing from runs.csv
     src = defaultdict(dict)  # key -> seed -> CSV path (detects duplicate seeds)
+    comp = defaultdict(dict)  # key -> seed -> ([sum per component], n tests)  (reward v0.2 columns)
+    rbc = defaultdict(dict)  # key -> seed -> ([tests hitting RB01..RB13], n tests)  (rb_mask)
     run_rows = read_runs(paths)
     for p in paths:
         try:
@@ -121,6 +131,20 @@ def main(paths):
         for r in rows:
             arms[r["arm_name"]] += 1
         runs[key][seed] = (first, n_hit, len(rows), arms)
+        if all(c in rows[0] for c, _ in COMP_COLS):
+            comp[key][seed] = ([sum(float(r[c]) for r in rows) for c, _ in COMP_COLS], len(rows))
+        else:
+            comp[key].pop(seed, None)
+        if "rb_mask" in rows[0]:
+            cnt = [0] * NUM_RB
+            for r in rows:
+                m = r["rb_mask"]
+                for k in range(NUM_RB):
+                    if m[1 + k] == "1":
+                        cnt[k] += 1
+            rbc[key][seed] = (cnt, len(rows))
+        else:
+            rbc[key].pop(seed, None)
 
     for key in sorted(set(runs) | set(excluded)):
         method, reward, dut = key
@@ -162,6 +186,17 @@ def main(paths):
                 tot[a] += c
         share = ", ".join(f"{a}:{c}" for a, c in sorted(tot.items()))
         print(f"   times each arm was chosen (all seeds): {share}")
+        # reward v0.2 columns (only when every seed of the group has them)
+        if comp.get(key) and set(comp[key]) == set(seeds):
+            n_t = sum(v[1] for v in comp[key].values())
+            means = [sum(v[0][i] for v in comp[key].values()) / n_t for i in range(len(COMP_COLS))]
+            print("   reward components (mean over all tests): "
+                  + " ".join(f"{name}={m:.4f}" for (_, name), m in zip(COMP_COLS, means)))
+        if rbc.get(key) and set(rbc[key]) == set(seeds):
+            n_t = sum(v[1] for v in rbc[key].values())
+            tot_rb = [sum(v[0][k] for v in rbc[key].values()) for k in range(NUM_RB)]
+            print(f"   tests hitting each rare bin (all seeds, {n_t} tests): "
+                  + " ".join(f"RB{k + 1:02d}:{tot_rb[k]}" for k in range(NUM_RB)))
         # E-4: measured cost (needs runs.csv)
         matched = [(run_rows.get(rid), n_cyc, seeds[s][2]) for s, (rid, n_cyc) in cyc[key].items()]
         matched = [m for m in matched if m[0] is not None]

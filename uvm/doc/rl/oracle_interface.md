@@ -62,15 +62,15 @@ python3 scripts/oracle_join.py results/selftest_rl results/selftest_oracle resul
 python3 tools/oracle_selftest/check_selftest.py results/selftest_joined
 ```
 
-The self-test oracle fires on RB-01 from the DUT ports, so every joined row must have `trojan_activated_oracle = rb01_hit` and `activation_count = detector_event` (the RB-01 event count, see §6).
+The self-test oracle fires on RB-01 from the DUT ports, so every joined row must have `trojan_activated_oracle = rb01_hit` and `activation_count = rb01_events` (the RB-01 event count, see §6).
 
 Result on 2026-12-10 (Linux, Questa 2021.2_1, B = 200, N = 40): 9/9 runs `ok`, CRN PASSED, 1800 tests, 40 with an activation, **0 mismatches**, `SELFTEST PASSED`. The RL CSVs are identical, column by column, to `results/rl06` for the same seeds: the oracle and the bind do not change the simulation.
 
 Negative checks: an `RL_ORACLE_DIR` inside `RL_DIR` stops `run_rl.do` with exit code 1; `oracle_audit.py` flags a planted `$fopen("…oracle…")` and a string mentioning a Trojan, and ignores comments.
 
-## 6. Known naming issue
+## 6. `detector_event` and `rb01_events`
 
-The CSV column `detector_event` holds the number of **RB-01 events** in the test (`fifo_rl_observer::t_rb01_events`), not a detector event, since PR #1. Protocol §11 uses `detector_event` for "a detector fired". To fix with reward v0.2 (RL-01…03): rename it `rb01_events` and use `detector_event` for D_t.
+From `method_version` `rl-loop-v0.4` (reward v0.2), `detector_event` = 1 if a black-box detector fired in the test (`det_sb_data`, `det_sb_flag`, `det_sb_hold`, `det_sva_bb`), and `rb01_events` is the number of RB-01 events. `det_sva_gb` is logged in its own column and does not enter `detector_event` (`observability_setting` = `BB`). In CSVs up to `rl-loop-v0.3`, `detector_event` holds the number of RB-01 events; `crn_check.py` reads it as such.
 
 ## 7. `prereg_hash`
 

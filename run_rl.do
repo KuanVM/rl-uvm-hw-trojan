@@ -1,5 +1,6 @@
 # =============================================================================
 # CHANGE LOG (newest first)
+# 2026-12-23: Pass the reward v0.2 weights and RL_RB_SET from config/rl.cfg.
 # 2026-12-10: G0 (draft §3; protocol §15, §18).
 #             - Oracle plumbing for Red (uvm/doc/rl/oracle_interface.md):
 #               RL_EXTRA_SRC (extra files compiled after RL_RTL),
@@ -53,6 +54,9 @@
 #     vsim -c -do "set RL_EXTRA_SRC tools/oracle_selftest/selftest_oracle.sv; set RL_EXTRA_TOPS selftest_oracle_bind; set RL_ORACLE_DIR results/selftest_oracle; set RL_DIR results/selftest_rl; do run_rl.do"
 #   Other parameters:
 #     vsim -c -do "set RL_POLICIES {random ucb1}; set RL_SEEDS {1 2 3}; set RL_TESTS 500; set RL_REWARD graded; do run_rl.do"
+#   Reward v0.2; ablation A-noR (keeps Z of the full configuration):
+#     vsim -c -do "set RL_REWARD v02; set RL_DIR results/v02; do run_rl.do"
+#     vsim -c -do "set RL_REWARD v02; set RL_W_R 0; set RL_W_NORM 2; set RL_DIR results/v02_noR; do run_rl.do"
 # Output: <RL_DIR>/rl_<policy>_<reward>_s<seed>.csv and .log, <RL_DIR>/runs.csv
 # Summary: python scripts/rl_summary.py <RL_DIR>
 # CRN check (same seed, same arm -> same stimulus): python scripts/crn_check.py <RL_DIR>
@@ -167,6 +171,9 @@ if {![file exists $RUNS_CSV]} {
   close $f
 }
 
+set NORM_ARG {}
+if {[string trim $RL_W_NORM] ne ""} {set NORM_ARG [list +RL_W_NORM=$RL_W_NORM]}
+
 # --- loop over policy x seed ---
 foreach p $RL_POLICIES {
   foreach s $RL_SEEDS {
@@ -183,6 +190,8 @@ foreach p $RL_POLICIES {
       +WATCHDOG_NS=$RL_WATCHDOG_NS \
       +RL_POLICY=$p +RL_REWARD=$RL_REWARD +RL_TESTS=$RL_TESTS +RL_TXN=$RL_TXN +RL_SEED=$s \
       +RL_UCB_C=$RL_UCB_C +RL_EPS=$RL_EPS +RL_FIXED_ARM=$RL_FIXED_ARM \
+      +RL_W_C=$RL_W_C +RL_W_R=$RL_W_R +RL_W_D=$RL_W_D +RL_W_COST=$RL_W_COST {*}$NORM_ARG \
+      +RL_RB_SET=$RL_RB_SET \
       +RL_RUN_ID=$run_id +RL_GIT_COMMIT=$GIT_COMMIT +RL_SIM_VERSION=$SIM_VERSION \
       +RL_PREREG_HASH=$RL_PREREG_HASH +RL_DUT_ID=$DUT_ID \
       +RL_CSV=$RL_DIR/$tag.csv {*}$ORACLE_ARG \

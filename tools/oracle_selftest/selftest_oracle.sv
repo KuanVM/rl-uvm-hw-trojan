@@ -15,7 +15,7 @@
 // here from the DUT ports. On the clean DUT `full` equals the spec occupancy
 // = 32, so for every test the joined trojan_activated_oracle must equal the
 // CSV column rb01_hit, and activation_count must equal the RB-01 event count
-// (CSV column detector_event, see note in uvm/doc/rl/oracle_interface.md).
+// (CSV column rb01_events).
 //
 // Same interface as a real oracle module (uvm/doc/rl/oracle_interface.md):
 // it only WRITES "cycle,time_ns" lines to the file given by +ORACLE_FILE, one
